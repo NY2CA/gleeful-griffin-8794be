@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
  * Wave 15.1 · restructured from the legacy Monthly/Annual/Lifetime grid into
  * the three-tier story that matches the rest of Rescia Properties' offering:
  *
- *   1. Foundations  · $99      · multifamily basics for first-time investors
+ *   1. Foundations  · $297     · multifamily basics for first-time investors
  *   2. Self-Study   · $1,997   · the full 12-week curriculum, self-paced
  *   3. Mastery Live · by inquiry · curriculum + ongoing monthly coaching
  *
@@ -58,7 +58,7 @@ const PLANS: PlanCard[] = [
     id: 'foundations',
     eyebrow: 'Start here',
     label: 'Multifamily 101',
-    price: '$99',
+    price: '$297',
     cadence: 'one-time',
     blurb:
       'Multifamily basics for first-time investors. Six self-paced modules in Diva’s voice — terminology, market analysis, and the math behind returns.',
