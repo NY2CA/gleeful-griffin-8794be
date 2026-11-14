@@ -204,7 +204,7 @@ export default function Home() {
             <div>
               <div className="hero-eyebrow">
                 <span className="hero-eyebrow-dot"></span>
-                Now Accepting 2026 Cohort · Limited Seats
+                Now Accepting 2027 Cohort · First Module Unlocks January 15
               </div>
               <h1 className="hero-title">
                 From market identification to <span className="italic">exit.</span>
@@ -611,7 +611,7 @@ export default function Home() {
       <section className="offer">
         <div className="container">
           <div className="offer-card reveal">
-            <div className="offer-badge">◆ 2026 Cohort · Now Enrolling</div>
+            <div className="offer-badge">◆ 2027 Cohort · Applications Open · Starts January 15</div>
             <h2>The complete <span className="italic">Multifamily Mastery</span> program.</h2>
             <p className="offer-intro">
               Twelve modules. 126 deep-dive topics. Five Excel templates. One proven playbook — delivered with the mentorship and community that actually moves deals across the finish line.
@@ -630,7 +630,7 @@ export default function Home() {
                 Book Your Free Strategy Call
                 <span className="arrow">→</span>
               </a>
-              <div className="offer-fine">30-minute call · By application only · Limited 2026 seats</div>
+              <div className="offer-fine">30-minute call · By application only · Reviewed as received</div>
             </div>
           </div>
         </div>
@@ -664,14 +664,14 @@ export default function Home() {
             <h2>The next twelve months happen <span className="italic">either way.</span></h2>
             <p>
               Spend them watching deals close for other people — or spend them closing your own.
-              2026 cohort seats are limited. Applications are reviewed in the order received.
+              Applications for the 2027 cohort are open now. The first module unlocks January 15, 2027. Applications are reviewed as received.
             </p>
             <a href="#" className="btn-primary" onClick={openModal}>
               Book Your Free Strategy Call
               <span className="arrow">→</span>
             </a>
             <div className="offer-fine" style={{ marginTop: 20, color: 'rgba(250, 247, 242, 0.5)' }}>
-              2026 cohort enrollment · Application required · No obligation call
+              2027 cohort enrollment · Application required · No obligation call
             </div>
           </div>
         </div>
@@ -715,7 +715,7 @@ export default function Home() {
             </div>
           </div>
           <div className="footer-bottom">
-            <div>© 2026 Rescia Properties · Multifamily Mastery · All rights reserved</div>
+            <div>© 2026-2027 Rescia Properties · Multifamily Mastery · All rights reserved</div>
             <div>Not a securities offering · Past performance not indicative of future results</div>
           </div>
         </div>
@@ -739,7 +739,7 @@ export default function Home() {
               </div>
               <h3>Book your <span className="italic">free</span> strategy call.</h3>
               <p>
-                30 minutes, 1-on-1. We&rsquo;ll review your current position, goals, and whether the 2026 Multifamily Mastery cohort is the right fit.
+                30 minutes, 1-on-1. We&rsquo;ll review your current position, goals, and whether the 2027 Multifamily Mastery cohort is the right fit.
               </p>
               <form onSubmit={submitForm}>
                 <div className="form-group">
