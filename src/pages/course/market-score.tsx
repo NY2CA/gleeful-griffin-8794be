@@ -1,10 +1,14 @@
 /**
- * Wave 17.6.13 · Portal-rendered header
+ * Wave 17.6.14 · Header stacked vertically + shim nuke + readable tabs
  *
- * Renders the navy strip as a child of document.body via createPortal.
- * This escapes the page component tree entirely — nothing above the
- * body can style-override us. Also force-hides the artifact's shim
- * buttons in the shell so their text can't leak through anymore.
+ * Changes vs. 17.6.13:
+ *   • Title + subtitle on TOP, tabs + back button on the BOTTOM row
+ *     (centered, below the title). This is what Lou wants — title
+ *     dominant up top, nav cards below.
+ *   • Inactive tabs get a NAVY-filled background so WHITE text pops
+ *     — readable on any backdrop.
+ *   • Dedicated <style> block force-hides the artifact shim buttons
+ *     (display:none + visibility:hidden + size:0 + opacity:0).
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +38,21 @@ declare global {
   }
 }
 
+const SHIM_HIDE_CSS = `
+  #nv-report, #nv-rank, #nv-method {
+    display: none !important;
+    visibility: hidden !important;
+    position: absolute !important;
+    left: -99999px !important;
+    top: -99999px !important;
+    width: 1px !important;
+    height: 1px !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+`;
+
 export default function MarketScorePage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
@@ -52,13 +71,8 @@ export default function MarketScorePage() {
     return `Licensed to ${label} · ${user.email}`;
   }, [user]);
 
-  useEffect(() => {
-    if (!authLoading && !user) router.replace('/login');
-  }, [authLoading, user, router]);
-
-  useEffect(() => {
-    setPortalReady(true);
-  }, []);
+  useEffect(() => { if (!authLoading && !user) router.replace('/login'); }, [authLoading, user, router]);
+  useEffect(() => { setPortalReady(true); }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -91,15 +105,6 @@ export default function MarketScorePage() {
     document.body.appendChild(main);
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
-    // Also force-hide the artifact shim buttons that keep leaking through
-    setTimeout(() => {
-      const nvReport = document.getElementById('nv-report');
-      const shim = nvReport?.parentElement;
-      if (shim) {
-        shim.style.setProperty('display', 'none', 'important');
-        shim.style.setProperty('visibility', 'hidden', 'important');
-      }
-    }, 100);
   }, [data]);
 
   const handleTab = (key: TabKey) => {
@@ -129,31 +134,25 @@ export default function MarketScorePage() {
         <meta httpEquiv="Content-Security-Policy" content="frame-ancestors 'none'" />
       </Head>
 
+      <style id="ms-shim-hide" dangerouslySetInnerHTML={{ __html: SHIM_HIDE_CSS }} />
+
       <Navigation />
 
       {portalReady && typeof document !== 'undefined' &&
         createPortal(<PortalHeader active={activeTab} onTab={handleTab} />, document.body)
       }
 
-      <style
-        id="market-score-styles"
-        dangerouslySetInnerHTML={{ __html: SHELL_STYLES }}
-      />
+      <style id="market-score-styles" dangerouslySetInnerHTML={{ __html: SHELL_STYLES }} />
 
-      <div
-        id="market-score-app"
-        dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }}
-      />
+      <div id="market-score-app" dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }} />
 
-      <div id="market-score-watermark" aria-hidden="true">
-        {watermarkRows}
-      </div>
+      <div id="market-score-watermark" aria-hidden="true">{watermarkRows}</div>
     </>
   );
 }
 
 // -----------------------------------------------------------------------
-// Portal-rendered header — lives as a child of <body>, not the page tree
+// Portal-rendered header — VERTICAL STACK: title row on top, tabs below
 // -----------------------------------------------------------------------
 function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
   const tabs: Array<{ key: TabKey; label: string }> = [
@@ -162,12 +161,14 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
     { key: 'method', label: 'Method' },
   ];
 
+  // Inactive tabs get NAVY-filled background with WHITE text + gold border
+  // so they pop regardless of what parent paints behind them.
   const btnStyle = (isActive: boolean): React.CSSProperties => ({
-    background: isActive ? '#b8945a' : 'transparent',
+    background: isActive ? '#b8945a' : '#1a2d52',
     color: isActive ? '#0f1e3d' : '#ffffff',
-    border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
+    border: `1.5px solid #b8945a`,
     borderRadius: 5,
-    padding: '10px 16px',
+    padding: '10px 18px',
     fontFamily: '"Inter", Arial, sans-serif',
     fontWeight: 700,
     fontSize: 13,
@@ -177,22 +178,18 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
     textTransform: 'uppercase',
   });
 
-  // Render as a fixed banner near the top of the body (below site Navigation's
-  // ~60-80px height). Actually position it in-flow via order of insertion.
   return (
     <div
-      data-ms-portal="17.6.13"
+      data-ms-portal="17.6.14"
       style={{
         background: '#0f1e3d',
         color: '#ffffff',
         borderBottom: '3px solid #b8945a',
-        padding: '18px 0',
-        position: 'fixed',
-        top: 72,
-        left: 0,
-        right: 0,
-        zIndex: 999999,
-        boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+        padding: '22px 0 18px',
+        position: 'relative',
+        zIndex: 999,
+        width: '100%',
+        boxSizing: 'border-box',
       }}
     >
       <div
@@ -201,21 +198,21 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
           margin: '0 auto',
           padding: '0 20px',
           display: 'flex',
-          alignItems: 'center',
+          flexDirection: 'column',
           gap: 16,
-          flexWrap: 'wrap',
         }}
       >
-        <div style={{ flex: '1 1 300px', minWidth: 200 }}>
+        {/* TOP ROW — title + subtitle */}
+        <div style={{ textAlign: 'center' }}>
           <div
             style={{
               fontFamily: '"Inter", Arial, sans-serif',
               fontWeight: 800,
-              fontSize: 22,
-              lineHeight: 1.2,
+              fontSize: 28,
+              lineHeight: 1.1,
               color: '#ffffff',
               margin: 0,
-              letterSpacing: '.2px',
+              letterSpacing: '.3px',
             }}
           >
             Rescia Market Score
@@ -224,17 +221,27 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
             style={{
               fontFamily: '"Inter", Arial, sans-serif',
               fontWeight: 400,
-              fontSize: 13,
+              fontSize: 14,
               lineHeight: 1.4,
               color: '#cdb988',
-              marginTop: 4,
+              marginTop: 6,
               letterSpacing: '.2px',
             }}
           >
             Every U.S. metro graded on one 0 to 100 scale, from public data
           </div>
         </div>
-        <nav style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+
+        {/* BOTTOM ROW — tabs centered */}
+        <nav
+          style={{
+            display: 'flex',
+            gap: 10,
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
+        >
           {tabs.map((t) => (
             <button key={t.key} type="button" onClick={() => onTab(t.key)} style={btnStyle(active === t.key)}>
               {t.label}
@@ -257,7 +264,6 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
               minHeight: 42,
               letterSpacing: '.4px',
               textTransform: 'uppercase',
-              marginLeft: 8,
             }}
           >
             ← Back to dashboard
