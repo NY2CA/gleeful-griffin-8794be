@@ -1,11 +1,12 @@
 /**
- * Wave 17.6.10 · Market Score · reverted to 17.6.8 Shadow DOM structure
+ * Wave 17.6.11 · Fallback if Shadow DOM is unreliable
  *
- * 17.6.8 worked — navy strip rendered with 4 tabs visible. 17.6.9's
- * layout tweaks appear to have broken the Shadow DOM mount somehow.
- * 17.6.10 goes back to 17.6.8's EXACT working Shadow DOM structure,
- * just with the red debug band removed and the img removed. Nothing
- * else changes.
+ * Pure React with inline styles. No Shadow DOM. But wraps the header
+ * in position:relative + z-index:9999 and uses setProperty with
+ * !important via refs on every critical style — so nothing can paint
+ * over it, nothing can override it via CSS cascade.
+ *
+ * Use this if Wave 17.6.10 (Shadow DOM) continues to render empty.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -64,14 +65,8 @@ export default function MarketScorePage() {
       .catch((err) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) { router.replace('/login'); return; }
-        if (err instanceof ApiError && err.status === 403) {
-          setDataError('Your Mastery access has ended. Renew to restore the Market Score.');
-          return;
-        }
-        if (err instanceof ApiError && err.status === 429) {
-          setRateLimited('You have hit the hourly rate limit for the Market Score. Try again in a bit.');
-          return;
-        }
+        if (err instanceof ApiError && err.status === 403) { setDataError('Your Mastery access has ended. Renew to restore the Market Score.'); return; }
+        if (err instanceof ApiError && err.status === 429) { setRateLimited('You have hit the hourly rate limit for the Market Score. Try again in a bit.'); return; }
         setDataError(err instanceof Error ? err.message : 'Unable to load Market Score');
       });
     return () => { cancelled = true; };
@@ -92,8 +87,6 @@ export default function MarketScorePage() {
     document.body.appendChild(main);
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
-    // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.10] Market Score mounted', new Date().toISOString());
   }, [data]);
 
   const handleTab = (key: TabKey) => {
@@ -104,9 +97,7 @@ export default function MarketScorePage() {
   if (authLoading) return <FullPageMessage title="Loading" body="Checking your session…" />;
   if (!user) return null;
   if (billingLoading) return <FullPageMessage title="Loading" body="Checking your access…" />;
-  if (!billing?.hasAccess) {
-    return <AccessEnded onRenew={() => router.push('/pricing')} onDashboard={() => router.push('/dashboard')} />;
-  }
+  if (!billing?.hasAccess) return <AccessEnded onRenew={() => router.push('/pricing')} onDashboard={() => router.push('/dashboard')} />;
   if (rateLimited) return <FullPageMessage title="Market Score" body={rateLimited} />;
   if (dataError) return <FullPageMessage title="Market Score" body={dataError} />;
   if (!data) return <FullPageMessage title="Market Score" body="Loading market data…" />;
@@ -127,7 +118,7 @@ export default function MarketScorePage() {
 
       <Navigation />
 
-      <ShadowHeader active={activeTab} onTab={handleTab} />
+      <InlineHeader active={activeTab} onTab={handleTab} />
 
       <style
         id="market-score-styles"
@@ -147,126 +138,146 @@ export default function MarketScorePage() {
 }
 
 // -----------------------------------------------------------------------
-// Wave 17.6.10 · EXACT 17.6.8 Shadow DOM structure (which worked)
-// minus the red debug band and the img.
+// Pure React header with setProperty-important via refs. z-index 9999
+// and position:relative so nothing can paint over it.
 // -----------------------------------------------------------------------
-function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
-  const hostRef = useRef<HTMLDivElement>(null);
+function InlineHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const subtitleRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-
-    let root = host.shadowRoot;
-    if (!root) {
-      root = host.attachShadow({ mode: 'open' });
+    const el = rootRef.current;
+    if (el) {
+      el.style.setProperty('background', '#0f1e3d', 'important');
+      el.style.setProperty('background-color', '#0f1e3d', 'important');
+      el.style.setProperty('color', '#ffffff', 'important');
+      el.style.setProperty('border-bottom', '3px solid #b8945a', 'important');
+      el.style.setProperty('padding', '18px 0', 'important');
+      el.style.setProperty('display', 'block', 'important');
+      el.style.setProperty('position', 'relative', 'important');
+      el.style.setProperty('z-index', '9999', 'important');
+      el.style.setProperty('width', '100%', 'important');
+      el.style.setProperty('box-sizing', 'border-box', 'important');
+      el.style.setProperty('min-height', '92px', 'important');
+      el.style.setProperty('overflow', 'visible', 'important');
     }
-
-    const html = `
-      <style>
-        :host {
-          display: block;
-          width: 100%;
-          background: #0f1e3d;
-          color: #ffffff;
-          border-bottom: 3px solid #b8945a;
-          padding: 18px 0;
-          box-sizing: border-box;
-          font: 15px/1.55 "Inter", Arial, sans-serif;
-        }
-        .wrap {
-          max-width: 1100px;
-          margin: 0 auto;
-          padding: 0 20px;
-          display: flex;
-          align-items: center;
-          gap: 16px;
-          flex-wrap: wrap;
-          box-sizing: border-box;
-        }
-        .copy { min-width: 0; flex: 0 1 auto; }
-        .title {
-          font: 800 24px/1.15 "Inter", Arial, sans-serif;
-          color: #ffffff;
-          letter-spacing: .2px;
-          margin: 0;
-        }
-        .sub {
-          font: 400 14px/1.4 "Inter", Arial, sans-serif;
-          color: #cdb988;
-          letter-spacing: .2px;
-          margin: 3px 0 0;
-        }
-        nav { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; align-items: center; }
-        button {
-          background: transparent; color: #ffffff;
-          border: 1.5px solid rgba(184,148,90,.55);
-          border-radius: 5px; padding: 10px 16px;
-          font: 700 13px "Inter", Arial, sans-serif;
-          cursor: pointer; min-height: 42px;
-          letter-spacing: .4px; text-transform: uppercase;
-        }
-        button.active { background: #b8945a; border-color: #b8945a; color: #0f1e3d; }
-        button:hover { background: rgba(184,148,90,.15); }
-        button.active:hover { background: #a37d44; }
-        a.back {
-          display: inline-flex; align-items: center;
-          background: #b8945a; color: #0f1e3d;
-          border: 1.5px solid #b8945a;
-          border-radius: 5px; padding: 10px 18px;
-          font: 700 13px "Inter", Arial, sans-serif;
-          text-decoration: none; min-height: 42px;
-          letter-spacing: .4px; text-transform: uppercase;
-          margin-left: 8px;
-        }
-        a.back:hover { background: #a37d44; }
-        @media (max-width: 860px) {
-          .wrap { gap: 10px; }
-          .title { font-size: 20px; }
-          a.back { margin-left: 0; width: 100%; justify-content: center; margin-top: 6px; }
-        }
-      </style>
-      <div class="wrap">
-        <div class="copy">
-          <div class="title">Rescia Market Score</div>
-          <div class="sub">Every U.S. metro graded on one 0 to 100 scale, from public data</div>
-        </div>
-        <nav>
-          <button data-tab="report" class="${active === 'report' ? 'active' : ''}">Market report</button>
-          <button data-tab="rank" class="${active === 'rank' ? 'active' : ''}">Rankings</button>
-          <button data-tab="method" class="${active === 'method' ? 'active' : ''}">Method</button>
-          <a href="/dashboard" class="back">← Back to dashboard</a>
-        </nav>
-      </div>
-    `;
-
-    root.innerHTML = html;
+    if (titleRef.current) {
+      titleRef.current.style.setProperty('color', '#ffffff', 'important');
+      titleRef.current.style.setProperty('font-size', '22px', 'important');
+      titleRef.current.style.setProperty('font-weight', '800', 'important');
+      titleRef.current.style.setProperty('display', 'block', 'important');
+      titleRef.current.style.setProperty('margin', '0', 'important');
+      titleRef.current.style.setProperty('line-height', '1.2', 'important');
+    }
+    if (subtitleRef.current) {
+      subtitleRef.current.style.setProperty('color', '#cdb988', 'important');
+      subtitleRef.current.style.setProperty('font-size', '13px', 'important');
+      subtitleRef.current.style.setProperty('display', 'block', 'important');
+      subtitleRef.current.style.setProperty('margin', '4px 0 0', 'important');
+      subtitleRef.current.style.setProperty('line-height', '1.4', 'important');
+    }
     // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.10] ShadowHeader mounted. shadowRoot:', !!host.shadowRoot);
+    console.log('[Wave 17.6.11] InlineHeader mounted');
+  }, []);
 
-    const buttons = root.querySelectorAll('button[data-tab]');
-    buttons.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const tab = (btn as HTMLButtonElement).dataset.tab as TabKey;
-        onTab(tab);
-      });
-    });
-  }, [active, onTab]);
+  const tabs: Array<{ key: TabKey; label: string }> = [
+    { key: 'report', label: 'Market report' },
+    { key: 'rank', label: 'Rankings' },
+    { key: 'method', label: 'Method' },
+  ];
 
-  // Belt-and-suspenders: inline background on the host element too so
-  // even if Shadow DOM somehow fails to style :host, the strip is still
-  // navy and visible.
+  const btn = (isActive: boolean): React.CSSProperties => ({
+    background: isActive ? '#b8945a' : 'transparent',
+    color: isActive ? '#0f1e3d' : '#ffffff',
+    border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
+    borderRadius: 5,
+    padding: '10px 16px',
+    font: '700 13px "Inter", Arial, sans-serif',
+    cursor: 'pointer',
+    minHeight: 42,
+    letterSpacing: '.4px',
+    textTransform: 'uppercase',
+  });
+
   return (
     <div
-      ref={hostRef}
-      data-ms-shadow-host="1"
+      ref={rootRef}
       style={{
-        display: 'block',
-        width: '100%',
         background: '#0f1e3d',
-        minHeight: 80,
+        color: '#ffffff',
+        borderBottom: '3px solid #b8945a',
+        padding: '18px 0',
+        display: 'block',
+        position: 'relative',
+        zIndex: 9999,
+        width: '100%',
+        boxSizing: 'border-box',
       }}
-    />
+    >
+      <div
+        style={{
+          maxWidth: 1100,
+          margin: '0 auto',
+          padding: '0 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 16,
+          flexWrap: 'wrap',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div style={{ flex: '1 1 300px', minWidth: 200 }}>
+          <div
+            ref={titleRef}
+            style={{
+              font: '800 22px/1.2 "Inter", Arial, sans-serif',
+              color: '#ffffff',
+              margin: 0,
+            }}
+          >
+            Rescia Market Score
+          </div>
+          <div
+            ref={subtitleRef}
+            style={{
+              font: '400 13px/1.4 "Inter", Arial, sans-serif',
+              color: '#cdb988',
+              marginTop: 4,
+            }}
+          >
+            Every U.S. metro graded on one 0 to 100 scale, from public data
+          </div>
+        </div>
+        <nav style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+          {tabs.map((t) => (
+            <button key={t.key} type="button" onClick={() => onTab(t.key)} style={btn(active === t.key)}>
+              {t.label}
+            </button>
+          ))}
+          <Link
+            href="/dashboard"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: '#b8945a',
+              color: '#0f1e3d',
+              border: '1.5px solid #b8945a',
+              borderRadius: 5,
+              padding: '10px 18px',
+              font: '700 13px "Inter", Arial, sans-serif',
+              textDecoration: 'none',
+              minHeight: 42,
+              letterSpacing: '.4px',
+              textTransform: 'uppercase',
+              marginLeft: 8,
+            }}
+          >
+            ← Back to dashboard
+          </Link>
+        </nav>
+      </div>
+    </div>
   );
 }
 
