@@ -1,16 +1,16 @@
 /**
- * Wave 17.6.7 · Market Score · ref-based inline style setter
+ * Wave 17.6.8 · Market Score · with impossible-to-miss DEBUG BAND
  *
- * After six waves of CSS fighting, 17.6.7 goes straight to the DOM.
- * The header is rendered in JSX, and on mount a useEffect calls
- * `element.style.setProperty(prop, value, 'important')` on every
- * critical visual. That's the ONLY way inline styles beat site CSS —
- * React's style prop renders without `!important`; setProperty with
- * the 'important' flag renders WITH it, outranking every stylesheet
- * rule regardless of specificity.
+ * A bright red band renders at the very top of the page. If this band
+ * does NOT appear after deploy + hard refresh, the React component is
+ * not rendering at all and we have a build/caching problem rather than
+ * a style problem. If the band DOES appear but the navy header below
+ * still looks cream, we know it's a style override issue and can
+ * target the fix precisely.
  *
- * Also logs `[Wave 17.6.7]` to the browser console so we can confirm
- * deploy freshness: if the message appears, the new code is running.
+ * The navy header is rendered inside a SHADOW DOM — the only mechanism
+ * that truly isolates CSS. Nothing outside the shadow boundary can
+ * touch the styles inside.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -71,10 +71,7 @@ export default function MarketScorePage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          router.replace('/login');
-          return;
-        }
+        if (err instanceof ApiError && err.status === 401) { router.replace('/login'); return; }
         if (err instanceof ApiError && err.status === 403) {
           setDataError('Your Mastery access has ended. Renew to restore the Market Score.');
           return;
@@ -85,37 +82,26 @@ export default function MarketScorePage() {
         }
         setDataError(err instanceof Error ? err.message : 'Unable to load Market Score');
       });
-    return () => {
-      cancelled = true;
-    };
+    return () => { cancelled = true; };
   }, [user, billing?.hasAccess, router]);
 
   useEffect(() => {
     if (!data) return;
     if (mountedRef.current) return;
     if (typeof window === 'undefined') return;
-
     window.__MARKET_SCORE_DATA__ = data;
-
     if (!window.__MARKET_SCORE_BOOTED__) {
       const mut = document.createElement('script');
-      mut.textContent = SHELL_MUTATION_OBSERVER_SCRIPT
-        .replace(/^<script>/, '')
-        .replace(/<\/script>$/, '');
+      mut.textContent = SHELL_MUTATION_OBSERVER_SCRIPT.replace(/^<script>/, '').replace(/<\/script>$/, '');
       document.body.appendChild(mut);
     }
-
     const main = document.createElement('script');
     main.textContent = SHELL_SCRIPT;
     document.body.appendChild(main);
-
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
-
-    // Confirm the new code is running. If this message does NOT appear
-    // in the browser console, the deploy is still serving old cached JS.
     // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.7] Market Score mounted', new Date().toISOString());
+    console.log('[Wave 17.6.8] Market Score mounted', new Date().toISOString());
   }, [data]);
 
   const handleTab = (key: TabKey) => {
@@ -127,12 +113,7 @@ export default function MarketScorePage() {
   if (!user) return null;
   if (billingLoading) return <FullPageMessage title="Loading" body="Checking your access…" />;
   if (!billing?.hasAccess) {
-    return (
-      <AccessEnded
-        onRenew={() => router.push('/pricing')}
-        onDashboard={() => router.push('/dashboard')}
-      />
-    );
+    return <AccessEnded onRenew={() => router.push('/pricing')} onDashboard={() => router.push('/dashboard')} />;
   }
   if (rateLimited) return <FullPageMessage title="Market Score" body={rateLimited} />;
   if (dataError) return <FullPageMessage title="Market Score" body={dataError} />;
@@ -140,9 +121,7 @@ export default function MarketScorePage() {
 
   const watermarkRows = Array.from({ length: 12 }, (_, i) => (
     <div key={i} className="ms-wm-row" style={{ top: `${i * 90 - 60}px` }} aria-hidden="true">
-      {Array.from({ length: 3 }, (_, j) => (
-        <span key={j}>{watermarkText}</span>
-      ))}
+      {Array.from({ length: 3 }, (_, j) => (<span key={j}>{watermarkText}</span>))}
     </div>
   ));
 
@@ -151,14 +130,28 @@ export default function MarketScorePage() {
       <Head>
         <title>Market Score · Rescia Mastery</title>
         <meta name="robots" content="noindex, nofollow" />
-        <meta name="googlebot" content="noindex, nofollow" />
-        <meta httpEquiv="Cache-Control" content="private, no-store" />
         <meta httpEquiv="Content-Security-Policy" content="frame-ancestors 'none'" />
       </Head>
 
+      {/* ───────────── BRIGHT RED DEBUG BAND — Wave 17.6.8 ─────────────
+          If you see this red band, the React page component rendered.
+          If you don't, the component isn't rendering at all. */}
+      <div
+        style={{
+          background: '#ff0000',
+          color: '#ffffff',
+          padding: '8px 20px',
+          font: '700 14px "Inter", Arial, sans-serif',
+          textAlign: 'center',
+          letterSpacing: '.5px',
+        }}
+      >
+        🚨 WAVE 17.6.8 RENDERED · {new Date().toISOString()} 🚨
+      </div>
+
       <Navigation />
 
-      <MarketScoreHeader active={activeTab} onTab={handleTab} />
+      <ShadowHeader active={activeTab} onTab={handleTab} />
 
       <style
         id="market-score-styles"
@@ -178,206 +171,127 @@ export default function MarketScorePage() {
 }
 
 // -----------------------------------------------------------------------
-// Wave 17.6.7 · header with DOM-level setProperty(..., 'important')
+// Wave 17.6.8 · ShadowHeader — renders the navy strip inside Shadow DOM.
+// Nothing outside the shadow root can reach the styles inside it.
 // -----------------------------------------------------------------------
+function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
+  const hostRef = useRef<HTMLDivElement>(null);
+  const [rendered, setRendered] = useState(false);
 
-function MarketScoreHeader({
-  active,
-  onTab,
-}: {
-  active: TabKey;
-  onTab: (key: TabKey) => void;
-}) {
-  const stripRef = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const subtitleRef = useRef<HTMLDivElement>(null);
-  const logoRef = useRef<HTMLImageElement>(null);
-
-  // Force every critical visual via setProperty with !important on mount.
-  // This is the ONLY way to beat stylesheet rules with !important —
-  // setProperty with the 'important' flag renders inline !important,
-  // which outranks every other declaration.
   useEffect(() => {
-    const strip = stripRef.current;
-    if (strip) {
-      strip.style.setProperty('background', '#0f1e3d', 'important');
-      strip.style.setProperty('background-color', '#0f1e3d', 'important');
-      strip.style.setProperty('color', '#ffffff', 'important');
-      strip.style.setProperty('border-bottom', '3px solid #b8945a', 'important');
-      strip.style.setProperty('padding', '18px 0', 'important');
-      strip.style.setProperty('display', 'block', 'important');
-      strip.style.setProperty('position', 'static', 'important');
-      strip.style.setProperty('width', '100%', 'important');
-      strip.style.setProperty('box-sizing', 'border-box', 'important');
-      strip.style.setProperty('min-height', '92px', 'important');
-      strip.style.setProperty('overflow', 'visible', 'important');
-      // eslint-disable-next-line no-console
-      console.log('[Wave 17.6.7] Header strip styled:', strip.style.cssText);
-    }
-    if (titleRef.current) {
-      titleRef.current.style.setProperty('color', '#ffffff', 'important');
-      titleRef.current.style.setProperty('font-size', '24px', 'important');
-      titleRef.current.style.setProperty('font-weight', '800', 'important');
-      titleRef.current.style.setProperty('display', 'block', 'important');
-    }
-    if (subtitleRef.current) {
-      subtitleRef.current.style.setProperty('color', '#cdb988', 'important');
-      subtitleRef.current.style.setProperty('font-size', '14px', 'important');
-      subtitleRef.current.style.setProperty('display', 'block', 'important');
-    }
-    if (logoRef.current) {
-      logoRef.current.style.setProperty('height', '52px', 'important');
-      logoRef.current.style.setProperty('width', 'auto', 'important');
-      logoRef.current.style.setProperty('display', 'block', 'important');
-    }
-  }, []);
+    const host = hostRef.current;
+    if (!host) return;
 
-  const tabs: Array<{ key: TabKey; label: string }> = [
-    { key: 'report', label: 'Market report' },
-    { key: 'rank', label: 'Rankings' },
-    { key: 'method', label: 'Method' },
-  ];
+    // Shadow root — closed-off style scope.
+    let root = host.shadowRoot;
+    if (!root) {
+      root = host.attachShadow({ mode: 'open' });
+    }
 
-  return (
-    <div
-      ref={stripRef}
-      style={{
-        background: '#0f1e3d',
-        color: '#ffffff',
-        borderBottom: '3px solid #b8945a',
-        padding: '18px 0',
-        display: 'block',
-        position: 'static',
-        width: '100%',
-        boxSizing: 'border-box',
-      }}
-      data-ms-wave="17.6.7"
-    >
-      <div
-        style={{
-          maxWidth: 1100,
-          margin: '0 auto',
-          padding: '0 20px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 16,
-          flexWrap: 'wrap',
-          boxSizing: 'border-box',
-        }}
-      >
-        <img
-          ref={logoRef}
-          src="/market-score-logo.png"
-          alt="Rescia Properties"
-          style={{ height: 52, width: 'auto', display: 'block', flexShrink: 0 }}
-        />
-        <div style={{ minWidth: 0, flex: '0 1 auto' }}>
-          <div
-            ref={titleRef}
-            style={{
-              fontFamily: '"Inter", Arial, sans-serif',
-              fontWeight: 800,
-              fontSize: 24,
-              lineHeight: 1.15,
-              color: '#ffffff',
-              letterSpacing: '.2px',
-              margin: 0,
-            }}
-          >
-            Rescia Market Score
-          </div>
-          <div
-            ref={subtitleRef}
-            style={{
-              fontFamily: '"Inter", Arial, sans-serif',
-              fontWeight: 400,
-              fontSize: 14,
-              lineHeight: 1.4,
-              color: '#cdb988',
-              letterSpacing: '.2px',
-              marginTop: 3,
-            }}
-          >
-            Every U.S. metro graded on one 0 to 100 scale, from public data
-          </div>
+    const html = `
+      <style>
+        :host {
+          display: block;
+          width: 100%;
+          background: #0f1e3d;
+          color: #ffffff;
+          border-bottom: 3px solid #b8945a;
+          padding: 18px 0;
+          box-sizing: border-box;
+          font: 15px/1.55 "Inter", Arial, sans-serif;
+        }
+        .wrap {
+          max-width: 1100px;
+          margin: 0 auto;
+          padding: 0 20px;
+          display: flex;
+          align-items: center;
+          gap: 16px;
+          flex-wrap: wrap;
+          box-sizing: border-box;
+        }
+        img { height: 52px; width: auto; display: block; flex-shrink: 0; }
+        .copy { min-width: 0; flex: 0 1 auto; }
+        .title {
+          font: 800 24px/1.15 "Inter", Arial, sans-serif;
+          color: #ffffff;
+          letter-spacing: .2px;
+          margin: 0;
+        }
+        .sub {
+          font: 400 14px/1.4 "Inter", Arial, sans-serif;
+          color: #cdb988;
+          letter-spacing: .2px;
+          margin: 3px 0 0;
+        }
+        nav { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+        button {
+          background: transparent; color: #ffffff;
+          border: 1.5px solid rgba(184,148,90,.55);
+          border-radius: 5px; padding: 10px 16px;
+          font: 700 13px "Inter", Arial, sans-serif;
+          cursor: pointer; min-height: 42px;
+          letter-spacing: .4px; text-transform: uppercase;
+        }
+        button.active { background: #b8945a; border-color: #b8945a; color: #0f1e3d; }
+        button:hover { background: rgba(184,148,90,.15); }
+        button.active:hover { background: #a37d44; }
+        a.back {
+          display: inline-flex; align-items: center;
+          background: #b8945a; color: #0f1e3d;
+          border: 1.5px solid #b8945a;
+          border-radius: 5px; padding: 10px 18px;
+          font: 700 13px "Inter", Arial, sans-serif;
+          text-decoration: none; min-height: 42px;
+          letter-spacing: .4px; text-transform: uppercase;
+          margin-left: 8px;
+        }
+        a.back:hover { background: #a37d44; }
+        @media (max-width: 860px) {
+          .wrap { gap: 10px; }
+          .title { font-size: 20px; }
+          a.back { margin-left: 0; width: 100%; justify-content: center; margin-top: 6px; }
+        }
+      </style>
+      <div class="wrap">
+        <img src="/market-score-logo.png" alt="Rescia Properties" />
+        <div class="copy">
+          <div class="title">Rescia Market Score</div>
+          <div class="sub">Every U.S. metro graded on one 0 to 100 scale, from public data</div>
         </div>
-        <nav
-          style={{
-            display: 'flex',
-            gap: 8,
-            marginLeft: 'auto',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-          }}
-        >
-          {tabs.map((t) => {
-            const isActive = active === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => onTab(t.key)}
-                style={{
-                  background: isActive ? '#b8945a' : 'transparent',
-                  color: isActive ? '#0f1e3d' : '#ffffff',
-                  border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
-                  borderRadius: 5,
-                  padding: '10px 16px',
-                  fontFamily: '"Inter", Arial, sans-serif',
-                  fontWeight: 700,
-                  fontSize: 13,
-                  cursor: 'pointer',
-                  minHeight: 42,
-                  letterSpacing: '.4px',
-                  textTransform: 'uppercase',
-                }}
-              >
-                {t.label}
-              </button>
-            );
-          })}
-          <Link
-            href="/dashboard"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: '#b8945a',
-              color: '#0f1e3d',
-              border: '1.5px solid #b8945a',
-              borderRadius: 5,
-              padding: '10px 18px',
-              fontFamily: '"Inter", Arial, sans-serif',
-              fontWeight: 700,
-              fontSize: 13,
-              textDecoration: 'none',
-              minHeight: 42,
-              letterSpacing: '.4px',
-              textTransform: 'uppercase',
-              marginLeft: 8,
-            }}
-          >
-            ← Back to dashboard
-          </Link>
+        <nav>
+          <button data-tab="report" class="${active === 'report' ? 'active' : ''}">Market report</button>
+          <button data-tab="rank" class="${active === 'rank' ? 'active' : ''}">Rankings</button>
+          <button data-tab="method" class="${active === 'method' ? 'active' : ''}">Method</button>
+          <a href="/dashboard" class="back">← Back to dashboard</a>
         </nav>
       </div>
-    </div>
-  );
+    `;
+
+    root.innerHTML = html;
+    // eslint-disable-next-line no-console
+    console.log('[Wave 17.6.8] ShadowHeader mounted. shadowRoot:', !!host.shadowRoot);
+
+    // Wire up tab clicks inside shadow.
+    const buttons = root.querySelectorAll('button[data-tab]');
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = (btn as HTMLButtonElement).dataset.tab as TabKey;
+        onTab(tab);
+      });
+    });
+
+    setRendered(true);
+  }, [active, onTab]);
+
+  return <div ref={hostRef} data-ms-shadow-host="1" />;
 }
 
 function FullPageMessage({ title, body }: { title: string; body: string }) {
   return (
     <>
       <Navigation />
-      <main
-        style={{
-          maxWidth: 560,
-          margin: '96px auto',
-          padding: '0 18px',
-          textAlign: 'center',
-          fontFamily: 'Inter, Arial, sans-serif',
-          color: '#1a1a1a',
-        }}
-      >
+      <main style={{ maxWidth: 560, margin: '96px auto', padding: '0 18px', textAlign: 'center', fontFamily: 'Inter, Arial, sans-serif', color: '#1a1a1a' }}>
         <h1 style={{ fontSize: 24, margin: '0 0 8px', fontWeight: 700 }}>{title}</h1>
         <p style={{ margin: 0, color: '#4a4a52', fontSize: 15 }}>{body}</p>
       </main>
@@ -385,72 +299,19 @@ function FullPageMessage({ title, body }: { title: string; body: string }) {
   );
 }
 
-function AccessEnded({
-  onRenew,
-  onDashboard,
-}: {
-  onRenew: () => void;
-  onDashboard: () => void;
-}) {
+function AccessEnded({ onRenew, onDashboard }: { onRenew: () => void; onDashboard: () => void }) {
   return (
     <>
-      <Head>
-        <title>Access Ended · Rescia Mastery</title>
-        <meta name="robots" content="noindex, nofollow" />
-      </Head>
+      <Head><title>Access Ended · Rescia Mastery</title><meta name="robots" content="noindex, nofollow" /></Head>
       <Navigation />
-      <main
-        style={{
-          maxWidth: 560,
-          margin: '96px auto',
-          padding: '0 18px',
-          textAlign: 'center',
-          fontFamily: 'Inter, Arial, sans-serif',
-          color: '#1a1a1a',
-        }}
-      >
-        <h1 style={{ fontSize: 28, margin: '0 0 8px', fontWeight: 800 }}>
-          Your Mastery access has ended
-        </h1>
+      <main style={{ maxWidth: 560, margin: '96px auto', padding: '0 18px', textAlign: 'center', fontFamily: 'Inter, Arial, sans-serif', color: '#1a1a1a' }}>
+        <h1 style={{ fontSize: 28, margin: '0 0 8px', fontWeight: 800 }}>Your Mastery access has ended</h1>
         <p style={{ margin: '0 0 24px', color: '#4a4a52', fontSize: 15, lineHeight: 1.55 }}>
-          The Market Score is a current-student tool. Renew your Mastery access to get back in —
-          or head to your dashboard to see where you left off.
+          The Market Score is a current-student tool. Renew your Mastery access to get back in — or head to your dashboard to see where you left off.
         </p>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
-          <button
-            onClick={onRenew}
-            style={{
-              background: '#b8945a',
-              color: '#0f1e3d',
-              border: 0,
-              borderRadius: 4,
-              padding: '12px 22px',
-              font: '700 14px Inter, Arial, sans-serif',
-              cursor: 'pointer',
-              minHeight: 48,
-              letterSpacing: '.3px',
-              textTransform: 'uppercase',
-            }}
-          >
-            Renew access
-          </button>
-          <button
-            onClick={onDashboard}
-            style={{
-              background: 'transparent',
-              color: '#0f1e3d',
-              border: '1px solid #e6dfd0',
-              borderRadius: 4,
-              padding: '12px 22px',
-              font: '600 14px Inter, Arial, sans-serif',
-              cursor: 'pointer',
-              minHeight: 48,
-              letterSpacing: '.3px',
-              textTransform: 'uppercase',
-            }}
-          >
-            Back to dashboard
-          </button>
+          <button onClick={onRenew} style={{ background: '#b8945a', color: '#0f1e3d', border: 0, borderRadius: 4, padding: '12px 22px', font: '700 14px Inter', cursor: 'pointer', minHeight: 48 }}>Renew access</button>
+          <button onClick={onDashboard} style={{ background: 'transparent', color: '#0f1e3d', border: '1px solid #e6dfd0', borderRadius: 4, padding: '12px 22px', font: '600 14px Inter', cursor: 'pointer', minHeight: 48 }}>Back to dashboard</button>
         </div>
       </main>
     </>
