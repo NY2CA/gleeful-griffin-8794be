@@ -1,18 +1,16 @@
 /**
- * Wave 17.6.12 · Final attempt · dangerouslySetInnerHTML for the header
+ * Wave 17.6.13 · Portal-rendered header
  *
- * Diagnosis from 17.6.11: the inline React styles with setProperty-important
- * STILL rendered cream. The tabs were visible (because gold/navy bg) but the
- * strip background and the title/subtitle (white on invisible-cream) weren't.
- *
- * Fix: render the whole navy strip as raw HTML via dangerouslySetInnerHTML.
- * React doesn't reconcile inline styles inside raw HTML — the browser just
- * honors them directly. Tab click handlers get wired via addEventListener
- * on the DOM nodes after injection.
+ * Renders the navy strip as a child of document.body via createPortal.
+ * This escapes the page component tree entirely — nothing above the
+ * body can style-override us. Also force-hides the artifact's shim
+ * buttons in the shell so their text can't leak through anymore.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Head from 'next/head';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { useBilling } from '@/hooks/useBilling';
@@ -45,6 +43,7 @@ export default function MarketScorePage() {
   const [dataError, setDataError] = useState<string | null>(null);
   const [rateLimited, setRateLimited] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('report');
+  const [portalReady, setPortalReady] = useState(false);
   const mountedRef = useRef(false);
 
   const watermarkText = useMemo(() => {
@@ -56,6 +55,10 @@ export default function MarketScorePage() {
   useEffect(() => {
     if (!authLoading && !user) router.replace('/login');
   }, [authLoading, user, router]);
+
+  useEffect(() => {
+    setPortalReady(true);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -88,7 +91,21 @@ export default function MarketScorePage() {
     document.body.appendChild(main);
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
+    // Also force-hide the artifact shim buttons that keep leaking through
+    setTimeout(() => {
+      const nvReport = document.getElementById('nv-report');
+      const shim = nvReport?.parentElement;
+      if (shim) {
+        shim.style.setProperty('display', 'none', 'important');
+        shim.style.setProperty('visibility', 'hidden', 'important');
+      }
+    }, 100);
   }, [data]);
+
+  const handleTab = (key: TabKey) => {
+    setActiveTab(key);
+    window.__MS_showView__?.(key);
+  };
 
   if (authLoading) return <FullPageMessage title="Loading" body="Checking your session…" />;
   if (!user) return null;
@@ -114,7 +131,9 @@ export default function MarketScorePage() {
 
       <Navigation />
 
-      <RawHtmlHeader active={activeTab} onTabChange={setActiveTab} />
+      {portalReady && typeof document !== 'undefined' &&
+        createPortal(<PortalHeader active={activeTab} onTab={handleTab} />, document.body)
+      }
 
       <style
         id="market-score-styles"
@@ -134,56 +153,119 @@ export default function MarketScorePage() {
 }
 
 // -----------------------------------------------------------------------
-// Wave 17.6.12 · header rendered as raw HTML via dangerouslySetInnerHTML
-// React doesn't reconcile styles inside raw HTML — browser honors them.
+// Portal-rendered header — lives as a child of <body>, not the page tree
 // -----------------------------------------------------------------------
-function RawHtmlHeader({ active, onTabChange }: { active: TabKey; onTabChange: (k: TabKey) => void }) {
-  const containerRef = useRef<HTMLDivElement>(null);
+function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
+  const tabs: Array<{ key: TabKey; label: string }> = [
+    { key: 'report', label: 'Market report' },
+    { key: 'rank', label: 'Rankings' },
+    { key: 'method', label: 'Method' },
+  ];
 
-  const tabStyle = (isActive: boolean) =>
-    `background:${isActive ? '#b8945a' : 'transparent'} !important; color:${isActive ? '#0f1e3d' : '#ffffff'} !important; border:1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'} !important; border-radius:5px !important; padding:10px 16px !important; font:700 13px "Inter",Arial,sans-serif !important; cursor:pointer !important; min-height:42px !important; letter-spacing:.4px !important; text-transform:uppercase !important`;
+  const btnStyle = (isActive: boolean): React.CSSProperties => ({
+    background: isActive ? '#b8945a' : 'transparent',
+    color: isActive ? '#0f1e3d' : '#ffffff',
+    border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
+    borderRadius: 5,
+    padding: '10px 16px',
+    fontFamily: '"Inter", Arial, sans-serif',
+    fontWeight: 700,
+    fontSize: 13,
+    cursor: 'pointer',
+    minHeight: 42,
+    letterSpacing: '.4px',
+    textTransform: 'uppercase',
+  });
 
-  const htmlString = `
-    <div data-ms-wave="17.6.12" style="background:#0f1e3d !important; color:#ffffff !important; border-bottom:3px solid #b8945a !important; padding:18px 0 !important; display:block !important; position:relative !important; z-index:9999 !important; width:100% !important; box-sizing:border-box !important; min-height:92px !important; overflow:visible !important">
-      <div style="max-width:1100px !important; margin:0 auto !important; padding:0 20px !important; display:flex !important; align-items:center !important; gap:16px !important; flex-wrap:wrap !important; box-sizing:border-box !important">
-        <div style="flex:1 1 300px !important; min-width:200px !important">
-          <div style="font:800 22px/1.2 'Inter',Arial,sans-serif !important; color:#ffffff !important; margin:0 !important; letter-spacing:.2px !important">Rescia Market Score</div>
-          <div style="font:400 13px/1.4 'Inter',Arial,sans-serif !important; color:#cdb988 !important; margin:4px 0 0 !important; letter-spacing:.2px !important">Every U.S. metro graded on one 0 to 100 scale, from public data</div>
+  // Render as a fixed banner near the top of the body (below site Navigation's
+  // ~60-80px height). Actually position it in-flow via order of insertion.
+  return (
+    <div
+      data-ms-portal="17.6.13"
+      style={{
+        background: '#0f1e3d',
+        color: '#ffffff',
+        borderBottom: '3px solid #b8945a',
+        padding: '18px 0',
+        position: 'fixed',
+        top: 72,
+        left: 0,
+        right: 0,
+        zIndex: 999999,
+        boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 1100,
+          margin: '0 auto',
+          padding: '0 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 16,
+          flexWrap: 'wrap',
+        }}
+      >
+        <div style={{ flex: '1 1 300px', minWidth: 200 }}>
+          <div
+            style={{
+              fontFamily: '"Inter", Arial, sans-serif',
+              fontWeight: 800,
+              fontSize: 22,
+              lineHeight: 1.2,
+              color: '#ffffff',
+              margin: 0,
+              letterSpacing: '.2px',
+            }}
+          >
+            Rescia Market Score
+          </div>
+          <div
+            style={{
+              fontFamily: '"Inter", Arial, sans-serif',
+              fontWeight: 400,
+              fontSize: 13,
+              lineHeight: 1.4,
+              color: '#cdb988',
+              marginTop: 4,
+              letterSpacing: '.2px',
+            }}
+          >
+            Every U.S. metro graded on one 0 to 100 scale, from public data
+          </div>
         </div>
-        <nav style="display:flex !important; gap:8px !important; margin-left:auto !important; flex-wrap:wrap !important; align-items:center !important">
-          <button type="button" data-tab="report" style="${tabStyle(active === 'report')}">Market report</button>
-          <button type="button" data-tab="rank" style="${tabStyle(active === 'rank')}">Rankings</button>
-          <button type="button" data-tab="method" style="${tabStyle(active === 'method')}">Method</button>
-          <a href="/dashboard" style="display:inline-flex !important; align-items:center !important; background:#b8945a !important; color:#0f1e3d !important; border:1.5px solid #b8945a !important; border-radius:5px !important; padding:10px 18px !important; font:700 13px 'Inter',Arial,sans-serif !important; text-decoration:none !important; min-height:42px !important; letter-spacing:.4px !important; text-transform:uppercase !important; margin-left:8px !important">← Back to dashboard</a>
+        <nav style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
+          {tabs.map((t) => (
+            <button key={t.key} type="button" onClick={() => onTab(t.key)} style={btnStyle(active === t.key)}>
+              {t.label}
+            </button>
+          ))}
+          <Link
+            href="/dashboard"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: '#b8945a',
+              color: '#0f1e3d',
+              border: '1.5px solid #b8945a',
+              borderRadius: 5,
+              padding: '10px 18px',
+              fontFamily: '"Inter", Arial, sans-serif',
+              fontWeight: 700,
+              fontSize: 13,
+              textDecoration: 'none',
+              minHeight: 42,
+              letterSpacing: '.4px',
+              textTransform: 'uppercase',
+              marginLeft: 8,
+            }}
+          >
+            ← Back to dashboard
+          </Link>
         </nav>
       </div>
     </div>
-  `;
-
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-    // Wire up tab clicks
-    const buttons = el.querySelectorAll('button[data-tab]');
-    const handlers: Array<[HTMLElement, () => void]> = [];
-    buttons.forEach((btn) => {
-      const button = btn as HTMLButtonElement;
-      const handler = () => {
-        const key = button.dataset.tab as TabKey;
-        onTabChange(key);
-        window.__MS_showView__?.(key);
-      };
-      button.addEventListener('click', handler);
-      handlers.push([button, handler]);
-    });
-    // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.12] RawHtmlHeader mounted. Buttons wired:', buttons.length);
-    return () => {
-      handlers.forEach(([b, h]) => b.removeEventListener('click', h));
-    };
-  }, [active, onTabChange]);
-
-  return <div ref={containerRef} dangerouslySetInnerHTML={{ __html: htmlString }} />;
+  );
 }
 
 function FullPageMessage({ title, body }: { title: string; body: string }) {
