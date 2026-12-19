@@ -1,19 +1,16 @@
 /**
- * Market Score · thin bar for the member dashboard (Wave 17.6)
+ * Market Score · boxed companion card (Wave 17.6.1)
  *
- * Renders as a single full-width horizontal strip — navy background,
- * gold border accent on the left, gold CTA on the right. Sits directly
- * beneath the 12-module curriculum grid on /dashboard. Matches the
- * Mastery brand chrome (navy #0f1e3d, gold #b8945a) rather than
- * competing with the module cards above it.
+ * Replaces the Wave 17.6 thin strip. Reads as a defined card that sits
+ * tight against the module grid above it (reduced top margin), with a
+ * clear gold border and a navy surface so it echoes the Mastery
+ * curriculum module cards without pretending to be a 13th module.
  *
- * Behavior:
- *   • hasAccess === true  → "Open" button routes to /course/market-score
- *   • hasAccess === false → "Unlock" button routes to /pricing
- *
- * Deliberately NOT a module card — the module grid is sacred visual
- * real-estate and the Market Score is a companion tool, not a module.
- * A thin bar signals "adjacent capability", not "13th module".
+ * Changes vs. Wave 17.6:
+ *   • Border added (2px gold); rounded corners
+ *   • marginTop 20 → 8 (sits immediately under the module grid)
+ *   • Padding bumped so the card has presence
+ *   • Subtle inner shadow for depth
  */
 
 import Link from 'next/link';
@@ -44,9 +41,6 @@ export default function MarketScoreBar({ hasAccess }: MarketScoreBarProps) {
 }
 
 // -------- styles -------------------------------------------------------
-// Inline styles match the dashboard's own convention (the dashboard uses
-// inline styles heavily). The `className` on the CTA is a hook for the
-// site's existing CSS to override hover state if desired.
 
 const containerStyle: React.CSSProperties = {
   display: 'flex',
@@ -54,17 +48,18 @@ const containerStyle: React.CSSProperties = {
   gap: 20,
   background: 'var(--navy, #0f1e3d)',
   color: 'var(--cream, #faf7f2)',
-  padding: '14px 20px',
-  borderRadius: 4,
-  borderLeft: '4px solid var(--gold, #b8945a)',
-  marginTop: 20,
+  padding: '20px 24px',
+  borderRadius: 6,
+  border: '2px solid var(--gold, #b8945a)',
+  boxShadow: '0 1px 2px rgba(15, 30, 61, 0.14)',
+  marginTop: 8,
   flexWrap: 'wrap',
 };
 
 const leftWrap: React.CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
-  gap: 2,
+  gap: 4,
   flex: '1 1 auto',
   minWidth: 0,
 };
@@ -73,43 +68,43 @@ const eyebrowStyle: React.CSSProperties = {
   color: 'var(--gold, #b8945a)',
   fontSize: 11,
   fontWeight: 600,
-  letterSpacing: '.8px',
+  letterSpacing: '.9px',
   textTransform: 'uppercase',
 };
 
 const titleStyle: React.CSSProperties = {
   margin: 0,
-  fontSize: 15,
+  fontSize: 16,
   fontWeight: 600,
   color: 'var(--cream, #faf7f2)',
   letterSpacing: '.2px',
   lineHeight: 1.4,
   display: 'flex',
   alignItems: 'baseline',
-  gap: 8,
+  gap: 10,
   flexWrap: 'wrap',
 };
 
 const separatorDot: React.CSSProperties = {
-  color: 'rgba(250, 247, 242, 0.4)',
+  color: 'rgba(184, 148, 90, 0.55)',
   fontWeight: 400,
 };
 
 const subtitleStyle: React.CSSProperties = {
-  color: 'rgba(250, 247, 242, 0.68)',
+  color: 'rgba(250, 247, 242, 0.7)',
   fontWeight: 400,
-  fontSize: 13,
+  fontSize: 13.5,
 };
 
 const ctaStyle: React.CSSProperties = {
   background: 'var(--gold, #b8945a)',
   color: 'var(--navy, #0f1e3d)',
-  padding: '8px 18px',
+  padding: '10px 20px',
   borderRadius: 3,
   textDecoration: 'none',
   fontSize: 12,
   fontWeight: 700,
-  letterSpacing: '.6px',
+  letterSpacing: '.7px',
   textTransform: 'uppercase',
   whiteSpace: 'nowrap',
   flexShrink: 0,
