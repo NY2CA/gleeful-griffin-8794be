@@ -1,17 +1,18 @@
 /**
- * Wave 17.6.11 · Fallback if Shadow DOM is unreliable
+ * Wave 17.6.12 · Final attempt · dangerouslySetInnerHTML for the header
  *
- * Pure React with inline styles. No Shadow DOM. But wraps the header
- * in position:relative + z-index:9999 and uses setProperty with
- * !important via refs on every critical style — so nothing can paint
- * over it, nothing can override it via CSS cascade.
+ * Diagnosis from 17.6.11: the inline React styles with setProperty-important
+ * STILL rendered cream. The tabs were visible (because gold/navy bg) but the
+ * strip background and the title/subtitle (white on invisible-cream) weren't.
  *
- * Use this if Wave 17.6.10 (Shadow DOM) continues to render empty.
+ * Fix: render the whole navy strip as raw HTML via dangerouslySetInnerHTML.
+ * React doesn't reconcile inline styles inside raw HTML — the browser just
+ * honors them directly. Tab click handlers get wired via addEventListener
+ * on the DOM nodes after injection.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
-import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { useBilling } from '@/hooks/useBilling';
@@ -89,11 +90,6 @@ export default function MarketScorePage() {
     mountedRef.current = true;
   }, [data]);
 
-  const handleTab = (key: TabKey) => {
-    setActiveTab(key);
-    window.__MS_showView__?.(key);
-  };
-
   if (authLoading) return <FullPageMessage title="Loading" body="Checking your session…" />;
   if (!user) return null;
   if (billingLoading) return <FullPageMessage title="Loading" body="Checking your access…" />;
@@ -118,7 +114,7 @@ export default function MarketScorePage() {
 
       <Navigation />
 
-      <InlineHeader active={activeTab} onTab={handleTab} />
+      <RawHtmlHeader active={activeTab} onTabChange={setActiveTab} />
 
       <style
         id="market-score-styles"
@@ -138,147 +134,56 @@ export default function MarketScorePage() {
 }
 
 // -----------------------------------------------------------------------
-// Pure React header with setProperty-important via refs. z-index 9999
-// and position:relative so nothing can paint over it.
+// Wave 17.6.12 · header rendered as raw HTML via dangerouslySetInnerHTML
+// React doesn't reconcile styles inside raw HTML — browser honors them.
 // -----------------------------------------------------------------------
-function InlineHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const titleRef = useRef<HTMLDivElement>(null);
-  const subtitleRef = useRef<HTMLDivElement>(null);
+function RawHtmlHeader({ active, onTabChange }: { active: TabKey; onTabChange: (k: TabKey) => void }) {
+  const containerRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    const el = rootRef.current;
-    if (el) {
-      el.style.setProperty('background', '#0f1e3d', 'important');
-      el.style.setProperty('background-color', '#0f1e3d', 'important');
-      el.style.setProperty('color', '#ffffff', 'important');
-      el.style.setProperty('border-bottom', '3px solid #b8945a', 'important');
-      el.style.setProperty('padding', '18px 0', 'important');
-      el.style.setProperty('display', 'block', 'important');
-      el.style.setProperty('position', 'relative', 'important');
-      el.style.setProperty('z-index', '9999', 'important');
-      el.style.setProperty('width', '100%', 'important');
-      el.style.setProperty('box-sizing', 'border-box', 'important');
-      el.style.setProperty('min-height', '92px', 'important');
-      el.style.setProperty('overflow', 'visible', 'important');
-    }
-    if (titleRef.current) {
-      titleRef.current.style.setProperty('color', '#ffffff', 'important');
-      titleRef.current.style.setProperty('font-size', '22px', 'important');
-      titleRef.current.style.setProperty('font-weight', '800', 'important');
-      titleRef.current.style.setProperty('display', 'block', 'important');
-      titleRef.current.style.setProperty('margin', '0', 'important');
-      titleRef.current.style.setProperty('line-height', '1.2', 'important');
-    }
-    if (subtitleRef.current) {
-      subtitleRef.current.style.setProperty('color', '#cdb988', 'important');
-      subtitleRef.current.style.setProperty('font-size', '13px', 'important');
-      subtitleRef.current.style.setProperty('display', 'block', 'important');
-      subtitleRef.current.style.setProperty('margin', '4px 0 0', 'important');
-      subtitleRef.current.style.setProperty('line-height', '1.4', 'important');
-    }
-    // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.11] InlineHeader mounted');
-  }, []);
+  const tabStyle = (isActive: boolean) =>
+    `background:${isActive ? '#b8945a' : 'transparent'} !important; color:${isActive ? '#0f1e3d' : '#ffffff'} !important; border:1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'} !important; border-radius:5px !important; padding:10px 16px !important; font:700 13px "Inter",Arial,sans-serif !important; cursor:pointer !important; min-height:42px !important; letter-spacing:.4px !important; text-transform:uppercase !important`;
 
-  const tabs: Array<{ key: TabKey; label: string }> = [
-    { key: 'report', label: 'Market report' },
-    { key: 'rank', label: 'Rankings' },
-    { key: 'method', label: 'Method' },
-  ];
-
-  const btn = (isActive: boolean): React.CSSProperties => ({
-    background: isActive ? '#b8945a' : 'transparent',
-    color: isActive ? '#0f1e3d' : '#ffffff',
-    border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
-    borderRadius: 5,
-    padding: '10px 16px',
-    font: '700 13px "Inter", Arial, sans-serif',
-    cursor: 'pointer',
-    minHeight: 42,
-    letterSpacing: '.4px',
-    textTransform: 'uppercase',
-  });
-
-  return (
-    <div
-      ref={rootRef}
-      style={{
-        background: '#0f1e3d',
-        color: '#ffffff',
-        borderBottom: '3px solid #b8945a',
-        padding: '18px 0',
-        display: 'block',
-        position: 'relative',
-        zIndex: 9999,
-        width: '100%',
-        boxSizing: 'border-box',
-      }}
-    >
-      <div
-        style={{
-          maxWidth: 1100,
-          margin: '0 auto',
-          padding: '0 20px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: 16,
-          flexWrap: 'wrap',
-          boxSizing: 'border-box',
-        }}
-      >
-        <div style={{ flex: '1 1 300px', minWidth: 200 }}>
-          <div
-            ref={titleRef}
-            style={{
-              font: '800 22px/1.2 "Inter", Arial, sans-serif',
-              color: '#ffffff',
-              margin: 0,
-            }}
-          >
-            Rescia Market Score
-          </div>
-          <div
-            ref={subtitleRef}
-            style={{
-              font: '400 13px/1.4 "Inter", Arial, sans-serif',
-              color: '#cdb988',
-              marginTop: 4,
-            }}
-          >
-            Every U.S. metro graded on one 0 to 100 scale, from public data
-          </div>
+  const htmlString = `
+    <div data-ms-wave="17.6.12" style="background:#0f1e3d !important; color:#ffffff !important; border-bottom:3px solid #b8945a !important; padding:18px 0 !important; display:block !important; position:relative !important; z-index:9999 !important; width:100% !important; box-sizing:border-box !important; min-height:92px !important; overflow:visible !important">
+      <div style="max-width:1100px !important; margin:0 auto !important; padding:0 20px !important; display:flex !important; align-items:center !important; gap:16px !important; flex-wrap:wrap !important; box-sizing:border-box !important">
+        <div style="flex:1 1 300px !important; min-width:200px !important">
+          <div style="font:800 22px/1.2 'Inter',Arial,sans-serif !important; color:#ffffff !important; margin:0 !important; letter-spacing:.2px !important">Rescia Market Score</div>
+          <div style="font:400 13px/1.4 'Inter',Arial,sans-serif !important; color:#cdb988 !important; margin:4px 0 0 !important; letter-spacing:.2px !important">Every U.S. metro graded on one 0 to 100 scale, from public data</div>
         </div>
-        <nav style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap', alignItems: 'center' }}>
-          {tabs.map((t) => (
-            <button key={t.key} type="button" onClick={() => onTab(t.key)} style={btn(active === t.key)}>
-              {t.label}
-            </button>
-          ))}
-          <Link
-            href="/dashboard"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              background: '#b8945a',
-              color: '#0f1e3d',
-              border: '1.5px solid #b8945a',
-              borderRadius: 5,
-              padding: '10px 18px',
-              font: '700 13px "Inter", Arial, sans-serif',
-              textDecoration: 'none',
-              minHeight: 42,
-              letterSpacing: '.4px',
-              textTransform: 'uppercase',
-              marginLeft: 8,
-            }}
-          >
-            ← Back to dashboard
-          </Link>
+        <nav style="display:flex !important; gap:8px !important; margin-left:auto !important; flex-wrap:wrap !important; align-items:center !important">
+          <button type="button" data-tab="report" style="${tabStyle(active === 'report')}">Market report</button>
+          <button type="button" data-tab="rank" style="${tabStyle(active === 'rank')}">Rankings</button>
+          <button type="button" data-tab="method" style="${tabStyle(active === 'method')}">Method</button>
+          <a href="/dashboard" style="display:inline-flex !important; align-items:center !important; background:#b8945a !important; color:#0f1e3d !important; border:1.5px solid #b8945a !important; border-radius:5px !important; padding:10px 18px !important; font:700 13px 'Inter',Arial,sans-serif !important; text-decoration:none !important; min-height:42px !important; letter-spacing:.4px !important; text-transform:uppercase !important; margin-left:8px !important">← Back to dashboard</a>
         </nav>
       </div>
     </div>
-  );
+  `;
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    // Wire up tab clicks
+    const buttons = el.querySelectorAll('button[data-tab]');
+    const handlers: Array<[HTMLElement, () => void]> = [];
+    buttons.forEach((btn) => {
+      const button = btn as HTMLButtonElement;
+      const handler = () => {
+        const key = button.dataset.tab as TabKey;
+        onTabChange(key);
+        window.__MS_showView__?.(key);
+      };
+      button.addEventListener('click', handler);
+      handlers.push([button, handler]);
+    });
+    // eslint-disable-next-line no-console
+    console.log('[Wave 17.6.12] RawHtmlHeader mounted. Buttons wired:', buttons.length);
+    return () => {
+      handlers.forEach(([b, h]) => b.removeEventListener('click', h));
+    };
+  }, [active, onTabChange]);
+
+  return <div ref={containerRef} dangerouslySetInnerHTML={{ __html: htmlString }} />;
 }
 
 function FullPageMessage({ title, body }: { title: string; body: string }) {
