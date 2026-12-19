@@ -1,23 +1,18 @@
 /**
- * Wave 17.6 · Rescia Market Score · members-only course tool (themed)
+ * Wave 17.6.6 · Market Score · members-only course tool
  *
- * Carries forward the Wave 17.5 gating pattern and layers on the Mastery
- * theme + three anti-replication defenses:
- *   (B) iframe block        — meta CSP; the data endpoint sends the HTTP
- *                             version in a Netlify Function header.
- *   (C) prevent sharing     — diagonal name/email watermark on-screen,
- *                             per-request logging server-side.
- *   (D) scrape prevention   — 30 req/user/hr rate limit on the data API
- *                             (enforced in the Netlify Function).
+ * The header is now rendered as a React JSX component here, with inline
+ * React styles set directly on DOM .style properties. No stylesheet
+ * cascade can override inline React styles, so the navy strip is
+ * guaranteed to render regardless of any site CSS.
  *
- * The watermark is rendered as a fixed-position overlay that does NOT
- * block clicks (`pointer-events: none`). It shows `Licensed to [Name] ·
- * [email]` across a diagonal row — an attempted screenshot carries the
- * student's identity on it, making casual sharing self-incriminating.
+ * View switching (Report/Rankings/Method tabs) drives into the artifact
+ * through window.__MS_showView__, exposed by MarketScoreShell.ts.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { useBilling } from '@/hooks/useBilling';
@@ -31,11 +26,13 @@ import {
 } from '@/components/MarketScoreShell';
 
 type MarketRecord = Record<string, unknown>;
+type TabKey = 'report' | 'rank' | 'method';
 
 declare global {
   interface Window {
     __MARKET_SCORE_DATA__?: MarketRecord[];
     __MARKET_SCORE_BOOTED__?: boolean;
+    __MS_showView__?: (which: TabKey) => void;
   }
 }
 
@@ -47,10 +44,9 @@ export default function MarketScorePage() {
   const [data, setData] = useState<MarketRecord[] | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
   const [rateLimited, setRateLimited] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<TabKey>('report');
   const mountedRef = useRef(false);
 
-  // Watermark text — identifies the authenticated student on every copy of
-  // the UI they load. Falls back to the email if no name is set.
   const watermarkText = useMemo(() => {
     if (!user) return '';
     const label = user.name?.trim() || user.email;
@@ -93,7 +89,6 @@ export default function MarketScorePage() {
     };
   }, [user, billing?.hasAccess, router]);
 
-  // Mount the artifact once data is in hand.
   useEffect(() => {
     if (!data) return;
     if (mountedRef.current) return;
@@ -117,12 +112,14 @@ export default function MarketScorePage() {
     mountedRef.current = true;
   }, [data]);
 
-  // --- render states ----------------------------------------------------
+  const handleTab = (key: TabKey) => {
+    setActiveTab(key);
+    window.__MS_showView__?.(key);
+  };
 
   if (authLoading) return <FullPageMessage title="Loading" body="Checking your session…" />;
   if (!user) return null;
   if (billingLoading) return <FullPageMessage title="Loading" body="Checking your access…" />;
-
   if (!billing?.hasAccess) {
     return (
       <AccessEnded
@@ -135,10 +132,6 @@ export default function MarketScorePage() {
   if (dataError) return <FullPageMessage title="Market Score" body={dataError} />;
   if (!data) return <FullPageMessage title="Market Score" body="Loading market data…" />;
 
-  // Watermark: 12 rows of repeated text, diagonal across the viewport.
-  // Rendered as a fixed overlay — `pointer-events: none` so clicks pass
-  // through to the UI underneath. CSS is inside MarketScoreShell.ts
-  // (#market-score-watermark + .ms-wm-row).
   const watermarkRows = Array.from({ length: 12 }, (_, i) => (
     <div
       key={i}
@@ -159,36 +152,162 @@ export default function MarketScorePage() {
         <meta name="robots" content="noindex, nofollow" />
         <meta name="googlebot" content="noindex, nofollow" />
         <meta httpEquiv="Cache-Control" content="private, no-store" />
-        {/* (B) Content-Security-Policy · frame-ancestors — the modern
-             X-Frame-Options. Netlify Function sends the HTTP version for
-             the data endpoint; this meta covers the page document. */}
         <meta httpEquiv="Content-Security-Policy" content="frame-ancestors 'none'" />
       </Head>
 
       <Navigation />
 
-      {/* Artifact CSS — scoped under #market-score-app so nothing leaks. */}
+      {/* Wave 17.6.6 · React-owned header. Inline styles = no CSS cascade can touch us. */}
+      <MarketScoreHeader active={activeTab} onTab={handleTab} />
+
       <style
         id="market-score-styles"
-        // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: SHELL_STYLES }}
       />
 
-      {/* Artifact body markup. Script is injected separately in the effect. */}
       <div
         id="market-score-app"
-        // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }}
       />
 
-      {/* (C) Diagonal watermark. Rendered LAST so it sits above the UI
-           in stacking order; `pointer-events: none` keeps the UI clickable. */}
       <div id="market-score-watermark" aria-hidden="true">
         {watermarkRows}
       </div>
     </>
   );
 }
+
+// -----------------------------------------------------------------------
+// Wave 17.6.6 · React header
+// -----------------------------------------------------------------------
+
+function MarketScoreHeader({
+  active,
+  onTab,
+}: {
+  active: TabKey;
+  onTab: (key: TabKey) => void;
+}) {
+  const tabs: Array<{ key: TabKey; label: string }> = [
+    { key: 'report', label: 'Market report' },
+    { key: 'rank', label: 'Rankings' },
+    { key: 'method', label: 'Method' },
+  ];
+
+  return (
+    <div
+      style={{
+        background: '#0f1e3d',
+        color: '#ffffff',
+        borderBottom: '3px solid #b8945a',
+        padding: '18px 0',
+        display: 'block',
+        position: 'static',
+        width: '100%',
+        boxSizing: 'border-box',
+      }}
+    >
+      <div
+        style={{
+          maxWidth: 1100,
+          margin: '0 auto',
+          padding: '0 20px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 16,
+          flexWrap: 'wrap',
+          boxSizing: 'border-box',
+        }}
+      >
+        <img
+          src="/market-score-logo.png"
+          alt="Rescia Properties"
+          style={{ height: 52, width: 'auto', display: 'block', flexShrink: 0 }}
+        />
+        <div style={{ minWidth: 0, flex: '0 1 auto' }}>
+          <div
+            style={{
+              font: '800 24px/1.15 "Inter", Arial, sans-serif',
+              color: '#ffffff',
+              letterSpacing: '.2px',
+              margin: 0,
+            }}
+          >
+            Rescia Market Score
+          </div>
+          <div
+            style={{
+              font: '400 14px/1.4 "Inter", Arial, sans-serif',
+              color: '#cdb988',
+              letterSpacing: '.2px',
+              marginTop: 3,
+            }}
+          >
+            Every U.S. metro graded on one 0 to 100 scale, from public data
+          </div>
+        </div>
+        <nav
+          style={{
+            display: 'flex',
+            gap: 8,
+            marginLeft: 'auto',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+          }}
+        >
+          {tabs.map((t) => {
+            const isActive = active === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => onTab(t.key)}
+                style={{
+                  background: isActive ? '#b8945a' : 'transparent',
+                  color: isActive ? '#0f1e3d' : '#ffffff',
+                  border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
+                  borderRadius: 5,
+                  padding: '10px 16px',
+                  font: '700 13px "Inter", Arial, sans-serif',
+                  cursor: 'pointer',
+                  minHeight: 42,
+                  letterSpacing: '.4px',
+                  textTransform: 'uppercase',
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+          <Link
+            href="/dashboard"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              background: '#b8945a',
+              color: '#0f1e3d',
+              border: '1.5px solid #b8945a',
+              borderRadius: 5,
+              padding: '10px 18px',
+              font: '700 13px "Inter", Arial, sans-serif',
+              textDecoration: 'none',
+              minHeight: 42,
+              letterSpacing: '.4px',
+              textTransform: 'uppercase',
+              marginLeft: 8,
+            }}
+          >
+            ← Back to dashboard
+          </Link>
+        </nav>
+      </div>
+    </div>
+  );
+}
+
+// -----------------------------------------------------------------------
+// shared state screens
+// -----------------------------------------------------------------------
 
 function FullPageMessage({ title, body }: { title: string; body: string }) {
   return (
@@ -201,11 +320,11 @@ function FullPageMessage({ title, body }: { title: string; body: string }) {
           padding: '0 18px',
           textAlign: 'center',
           fontFamily: 'Inter, Arial, sans-serif',
-          color: 'var(--ink, #1a1a1a)',
+          color: '#1a1a1a',
         }}
       >
         <h1 style={{ fontSize: 24, margin: '0 0 8px', fontWeight: 700 }}>{title}</h1>
-        <p style={{ margin: 0, color: 'var(--ink-dim, #4a4a52)', fontSize: 15 }}>{body}</p>
+        <p style={{ margin: 0, color: '#4a4a52', fontSize: 15 }}>{body}</p>
       </main>
     </>
   );
@@ -232,13 +351,13 @@ function AccessEnded({
           padding: '0 18px',
           textAlign: 'center',
           fontFamily: 'Inter, Arial, sans-serif',
-          color: 'var(--ink, #1a1a1a)',
+          color: '#1a1a1a',
         }}
       >
         <h1 style={{ fontSize: 28, margin: '0 0 8px', fontWeight: 800 }}>
           Your Mastery access has ended
         </h1>
-        <p style={{ margin: '0 0 24px', color: 'var(--ink-dim, #4a4a52)', fontSize: 15, lineHeight: 1.55 }}>
+        <p style={{ margin: '0 0 24px', color: '#4a4a52', fontSize: 15, lineHeight: 1.55 }}>
           The Market Score is a current-student tool. Renew your Mastery access to
           get back in — or head to your dashboard to see where you left off.
         </p>
@@ -246,8 +365,8 @@ function AccessEnded({
           <button
             onClick={onRenew}
             style={{
-              background: 'var(--gold, #b8945a)',
-              color: 'var(--navy, #0f1e3d)',
+              background: '#b8945a',
+              color: '#0f1e3d',
               border: 0,
               borderRadius: 4,
               padding: '12px 22px',
@@ -264,8 +383,8 @@ function AccessEnded({
             onClick={onDashboard}
             style={{
               background: 'transparent',
-              color: 'var(--navy, #0f1e3d)',
-              border: '1px solid var(--line, #e6dfd0)',
+              color: '#0f1e3d',
+              border: '1px solid #e6dfd0',
               borderRadius: 4,
               padding: '12px 22px',
               font: '600 14px Inter, Arial, sans-serif',
