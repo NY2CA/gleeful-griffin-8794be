@@ -1,16 +1,13 @@
 /**
- * Wave 17.6.8 · Market Score · with impossible-to-miss DEBUG BAND
+ * Wave 17.6.9 · Market Score · final polish on the Shadow DOM header
  *
- * A bright red band renders at the very top of the page. If this band
- * does NOT appear after deploy + hard refresh, the React component is
- * not rendering at all and we have a build/caching problem rather than
- * a style problem. If the band DOES appear but the navy header below
- * still looks cream, we know it's a style override issue and can
- * target the fix precisely.
- *
- * The navy header is rendered inside a SHADOW DOM — the only mechanism
- * that truly isolates CSS. Nothing outside the shadow boundary can
- * touch the styles inside.
+ * Changes vs. 17.6.8:
+ *   • Red debug band removed (React mount is confirmed)
+ *   • Logo removed from the navy strip (the site's own Rescia Properties
+ *     logo already renders in the Navigation above — redundant)
+ *   • Title + subtitle layout fixed with flex:1 so .copy takes real
+ *     width instead of being squeezed to zero by the nav's margin-left:auto
+ *   • Title/subtitle colors re-confirmed with explicit color declarations
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -65,10 +62,7 @@ export default function MarketScorePage() {
     if (!billing?.hasAccess) return;
     let cancelled = false;
     api<MarketRecord[]>('/api/market-score/data')
-      .then((rows) => {
-        if (cancelled) return;
-        setData(rows);
-      })
+      .then((rows) => { if (cancelled) return; setData(rows); })
       .catch((err) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) { router.replace('/login'); return; }
@@ -100,8 +94,6 @@ export default function MarketScorePage() {
     document.body.appendChild(main);
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
-    // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.8] Market Score mounted', new Date().toISOString());
   }, [data]);
 
   const handleTab = (key: TabKey) => {
@@ -133,22 +125,6 @@ export default function MarketScorePage() {
         <meta httpEquiv="Content-Security-Policy" content="frame-ancestors 'none'" />
       </Head>
 
-      {/* ───────────── BRIGHT RED DEBUG BAND — Wave 17.6.8 ─────────────
-          If you see this red band, the React page component rendered.
-          If you don't, the component isn't rendering at all. */}
-      <div
-        style={{
-          background: '#ff0000',
-          color: '#ffffff',
-          padding: '8px 20px',
-          font: '700 14px "Inter", Arial, sans-serif',
-          textAlign: 'center',
-          letterSpacing: '.5px',
-        }}
-      >
-        🚨 WAVE 17.6.8 RENDERED · {new Date().toISOString()} 🚨
-      </div>
-
       <Navigation />
 
       <ShadowHeader active={activeTab} onTab={handleTab} />
@@ -170,24 +146,16 @@ export default function MarketScorePage() {
   );
 }
 
-// -----------------------------------------------------------------------
-// Wave 17.6.8 · ShadowHeader — renders the navy strip inside Shadow DOM.
-// Nothing outside the shadow root can reach the styles inside it.
-// -----------------------------------------------------------------------
 function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const [rendered, setRendered] = useState(false);
 
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-
-    // Shadow root — closed-off style scope.
     let root = host.shadowRoot;
     if (!root) {
       root = host.attachShadow({ mode: 'open' });
     }
-
     const html = `
       <style>
         :host {
@@ -198,7 +166,7 @@ function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
           border-bottom: 3px solid #b8945a;
           padding: 18px 0;
           box-sizing: border-box;
-          font: 15px/1.55 "Inter", Arial, sans-serif;
+          font-family: "Inter", Arial, sans-serif;
         }
         .wrap {
           max-width: 1100px;
@@ -206,55 +174,82 @@ function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
           padding: 0 20px;
           display: flex;
           align-items: center;
-          gap: 16px;
+          gap: 24px;
           flex-wrap: wrap;
           box-sizing: border-box;
         }
-        img { height: 52px; width: auto; display: block; flex-shrink: 0; }
-        .copy { min-width: 0; flex: 0 1 auto; }
+        .copy {
+          flex: 1 1 320px;
+          min-width: 200px;
+          color: #ffffff;
+        }
         .title {
-          font: 800 24px/1.15 "Inter", Arial, sans-serif;
+          font-size: 22px;
+          font-weight: 800;
+          line-height: 1.15;
           color: #ffffff;
           letter-spacing: .2px;
           margin: 0;
         }
         .sub {
-          font: 400 14px/1.4 "Inter", Arial, sans-serif;
+          font-size: 13px;
+          font-weight: 400;
+          line-height: 1.4;
           color: #cdb988;
           letter-spacing: .2px;
-          margin: 3px 0 0;
+          margin: 4px 0 0;
         }
-        nav { display: flex; gap: 8px; margin-left: auto; flex-wrap: wrap; align-items: center; }
+        nav {
+          display: flex;
+          gap: 8px;
+          margin-left: auto;
+          flex-wrap: wrap;
+          align-items: center;
+          flex-shrink: 0;
+        }
         button {
-          background: transparent; color: #ffffff;
+          background: transparent;
+          color: #ffffff;
           border: 1.5px solid rgba(184,148,90,.55);
-          border-radius: 5px; padding: 10px 16px;
-          font: 700 13px "Inter", Arial, sans-serif;
-          cursor: pointer; min-height: 42px;
-          letter-spacing: .4px; text-transform: uppercase;
+          border-radius: 5px;
+          padding: 10px 16px;
+          font-family: "Inter", Arial, sans-serif;
+          font-weight: 700;
+          font-size: 13px;
+          cursor: pointer;
+          min-height: 42px;
+          letter-spacing: .4px;
+          text-transform: uppercase;
         }
         button.active { background: #b8945a; border-color: #b8945a; color: #0f1e3d; }
         button:hover { background: rgba(184,148,90,.15); }
         button.active:hover { background: #a37d44; }
         a.back {
-          display: inline-flex; align-items: center;
-          background: #b8945a; color: #0f1e3d;
+          display: inline-flex;
+          align-items: center;
+          background: #b8945a;
+          color: #0f1e3d;
           border: 1.5px solid #b8945a;
-          border-radius: 5px; padding: 10px 18px;
-          font: 700 13px "Inter", Arial, sans-serif;
-          text-decoration: none; min-height: 42px;
-          letter-spacing: .4px; text-transform: uppercase;
+          border-radius: 5px;
+          padding: 10px 18px;
+          font-family: "Inter", Arial, sans-serif;
+          font-weight: 700;
+          font-size: 13px;
+          text-decoration: none;
+          min-height: 42px;
+          letter-spacing: .4px;
+          text-transform: uppercase;
           margin-left: 8px;
         }
         a.back:hover { background: #a37d44; }
         @media (max-width: 860px) {
-          .wrap { gap: 10px; }
-          .title { font-size: 20px; }
+          .wrap { gap: 12px; }
+          .title { font-size: 18px; }
+          .sub { font-size: 12px; }
           a.back { margin-left: 0; width: 100%; justify-content: center; margin-top: 6px; }
         }
       </style>
       <div class="wrap">
-        <img src="/market-score-logo.png" alt="Rescia Properties" />
         <div class="copy">
           <div class="title">Rescia Market Score</div>
           <div class="sub">Every U.S. metro graded on one 0 to 100 scale, from public data</div>
@@ -267,12 +262,7 @@ function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
         </nav>
       </div>
     `;
-
     root.innerHTML = html;
-    // eslint-disable-next-line no-console
-    console.log('[Wave 17.6.8] ShadowHeader mounted. shadowRoot:', !!host.shadowRoot);
-
-    // Wire up tab clicks inside shadow.
     const buttons = root.querySelectorAll('button[data-tab]');
     buttons.forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -280,8 +270,6 @@ function ShadowHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
         onTab(tab);
       });
     });
-
-    setRendered(true);
   }, [active, onTab]);
 
   return <div ref={hostRef} data-ms-shadow-host="1" />;
