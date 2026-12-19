@@ -1,13 +1,16 @@
 /**
- * Wave 17.6.6 · Market Score · members-only course tool
+ * Wave 17.6.7 · Market Score · ref-based inline style setter
  *
- * The header is now rendered as a React JSX component here, with inline
- * React styles set directly on DOM .style properties. No stylesheet
- * cascade can override inline React styles, so the navy strip is
- * guaranteed to render regardless of any site CSS.
+ * After six waves of CSS fighting, 17.6.7 goes straight to the DOM.
+ * The header is rendered in JSX, and on mount a useEffect calls
+ * `element.style.setProperty(prop, value, 'important')` on every
+ * critical visual. That's the ONLY way inline styles beat site CSS —
+ * React's style prop renders without `!important`; setProperty with
+ * the 'important' flag renders WITH it, outranking every stylesheet
+ * rule regardless of specificity.
  *
- * View switching (Report/Rankings/Method tabs) drives into the artifact
- * through window.__MS_showView__, exposed by MarketScoreShell.ts.
+ * Also logs `[Wave 17.6.7]` to the browser console so we can confirm
+ * deploy freshness: if the message appears, the new code is running.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -77,9 +80,7 @@ export default function MarketScorePage() {
           return;
         }
         if (err instanceof ApiError && err.status === 429) {
-          setRateLimited(
-            'You have hit the hourly rate limit for the Market Score. Try again in a bit.'
-          );
+          setRateLimited('You have hit the hourly rate limit for the Market Score. Try again in a bit.');
           return;
         }
         setDataError(err instanceof Error ? err.message : 'Unable to load Market Score');
@@ -110,6 +111,11 @@ export default function MarketScorePage() {
 
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
+
+    // Confirm the new code is running. If this message does NOT appear
+    // in the browser console, the deploy is still serving old cached JS.
+    // eslint-disable-next-line no-console
+    console.log('[Wave 17.6.7] Market Score mounted', new Date().toISOString());
   }, [data]);
 
   const handleTab = (key: TabKey) => {
@@ -133,12 +139,7 @@ export default function MarketScorePage() {
   if (!data) return <FullPageMessage title="Market Score" body="Loading market data…" />;
 
   const watermarkRows = Array.from({ length: 12 }, (_, i) => (
-    <div
-      key={i}
-      className="ms-wm-row"
-      style={{ top: `${i * 90 - 60}px` }}
-      aria-hidden="true"
-    >
+    <div key={i} className="ms-wm-row" style={{ top: `${i * 90 - 60}px` }} aria-hidden="true">
       {Array.from({ length: 3 }, (_, j) => (
         <span key={j}>{watermarkText}</span>
       ))}
@@ -157,7 +158,6 @@ export default function MarketScorePage() {
 
       <Navigation />
 
-      {/* Wave 17.6.6 · React-owned header. Inline styles = no CSS cascade can touch us. */}
       <MarketScoreHeader active={activeTab} onTab={handleTab} />
 
       <style
@@ -178,7 +178,7 @@ export default function MarketScorePage() {
 }
 
 // -----------------------------------------------------------------------
-// Wave 17.6.6 · React header
+// Wave 17.6.7 · header with DOM-level setProperty(..., 'important')
 // -----------------------------------------------------------------------
 
 function MarketScoreHeader({
@@ -188,6 +188,50 @@ function MarketScoreHeader({
   active: TabKey;
   onTab: (key: TabKey) => void;
 }) {
+  const stripRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const subtitleRef = useRef<HTMLDivElement>(null);
+  const logoRef = useRef<HTMLImageElement>(null);
+
+  // Force every critical visual via setProperty with !important on mount.
+  // This is the ONLY way to beat stylesheet rules with !important —
+  // setProperty with the 'important' flag renders inline !important,
+  // which outranks every other declaration.
+  useEffect(() => {
+    const strip = stripRef.current;
+    if (strip) {
+      strip.style.setProperty('background', '#0f1e3d', 'important');
+      strip.style.setProperty('background-color', '#0f1e3d', 'important');
+      strip.style.setProperty('color', '#ffffff', 'important');
+      strip.style.setProperty('border-bottom', '3px solid #b8945a', 'important');
+      strip.style.setProperty('padding', '18px 0', 'important');
+      strip.style.setProperty('display', 'block', 'important');
+      strip.style.setProperty('position', 'static', 'important');
+      strip.style.setProperty('width', '100%', 'important');
+      strip.style.setProperty('box-sizing', 'border-box', 'important');
+      strip.style.setProperty('min-height', '92px', 'important');
+      strip.style.setProperty('overflow', 'visible', 'important');
+      // eslint-disable-next-line no-console
+      console.log('[Wave 17.6.7] Header strip styled:', strip.style.cssText);
+    }
+    if (titleRef.current) {
+      titleRef.current.style.setProperty('color', '#ffffff', 'important');
+      titleRef.current.style.setProperty('font-size', '24px', 'important');
+      titleRef.current.style.setProperty('font-weight', '800', 'important');
+      titleRef.current.style.setProperty('display', 'block', 'important');
+    }
+    if (subtitleRef.current) {
+      subtitleRef.current.style.setProperty('color', '#cdb988', 'important');
+      subtitleRef.current.style.setProperty('font-size', '14px', 'important');
+      subtitleRef.current.style.setProperty('display', 'block', 'important');
+    }
+    if (logoRef.current) {
+      logoRef.current.style.setProperty('height', '52px', 'important');
+      logoRef.current.style.setProperty('width', 'auto', 'important');
+      logoRef.current.style.setProperty('display', 'block', 'important');
+    }
+  }, []);
+
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'report', label: 'Market report' },
     { key: 'rank', label: 'Rankings' },
@@ -196,6 +240,7 @@ function MarketScoreHeader({
 
   return (
     <div
+      ref={stripRef}
       style={{
         background: '#0f1e3d',
         color: '#ffffff',
@@ -206,6 +251,7 @@ function MarketScoreHeader({
         width: '100%',
         boxSizing: 'border-box',
       }}
+      data-ms-wave="17.6.7"
     >
       <div
         style={{
@@ -220,14 +266,19 @@ function MarketScoreHeader({
         }}
       >
         <img
+          ref={logoRef}
           src="/market-score-logo.png"
           alt="Rescia Properties"
           style={{ height: 52, width: 'auto', display: 'block', flexShrink: 0 }}
         />
         <div style={{ minWidth: 0, flex: '0 1 auto' }}>
           <div
+            ref={titleRef}
             style={{
-              font: '800 24px/1.15 "Inter", Arial, sans-serif',
+              fontFamily: '"Inter", Arial, sans-serif',
+              fontWeight: 800,
+              fontSize: 24,
+              lineHeight: 1.15,
               color: '#ffffff',
               letterSpacing: '.2px',
               margin: 0,
@@ -236,8 +287,12 @@ function MarketScoreHeader({
             Rescia Market Score
           </div>
           <div
+            ref={subtitleRef}
             style={{
-              font: '400 14px/1.4 "Inter", Arial, sans-serif',
+              fontFamily: '"Inter", Arial, sans-serif',
+              fontWeight: 400,
+              fontSize: 14,
+              lineHeight: 1.4,
               color: '#cdb988',
               letterSpacing: '.2px',
               marginTop: 3,
@@ -268,7 +323,9 @@ function MarketScoreHeader({
                   border: `1.5px solid ${isActive ? '#b8945a' : 'rgba(184,148,90,0.55)'}`,
                   borderRadius: 5,
                   padding: '10px 16px',
-                  font: '700 13px "Inter", Arial, sans-serif',
+                  fontFamily: '"Inter", Arial, sans-serif',
+                  fontWeight: 700,
+                  fontSize: 13,
                   cursor: 'pointer',
                   minHeight: 42,
                   letterSpacing: '.4px',
@@ -289,7 +346,9 @@ function MarketScoreHeader({
               border: '1.5px solid #b8945a',
               borderRadius: 5,
               padding: '10px 18px',
-              font: '700 13px "Inter", Arial, sans-serif',
+              fontFamily: '"Inter", Arial, sans-serif',
+              fontWeight: 700,
+              fontSize: 13,
               textDecoration: 'none',
               minHeight: 42,
               letterSpacing: '.4px',
@@ -304,10 +363,6 @@ function MarketScoreHeader({
     </div>
   );
 }
-
-// -----------------------------------------------------------------------
-// shared state screens
-// -----------------------------------------------------------------------
 
 function FullPageMessage({ title, body }: { title: string; body: string }) {
   return (
@@ -358,8 +413,8 @@ function AccessEnded({
           Your Mastery access has ended
         </h1>
         <p style={{ margin: '0 0 24px', color: '#4a4a52', fontSize: 15, lineHeight: 1.55 }}>
-          The Market Score is a current-student tool. Renew your Mastery access to
-          get back in — or head to your dashboard to see where you left off.
+          The Market Score is a current-student tool. Renew your Mastery access to get back in —
+          or head to your dashboard to see where you left off.
         </p>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
           <button
