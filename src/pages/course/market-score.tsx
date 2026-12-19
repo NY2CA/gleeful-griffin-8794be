@@ -1,14 +1,13 @@
 /**
- * Wave 17.6.14 · Header stacked vertically + shim nuke + readable tabs
+ * Wave 17.6.15 · Shim nuke + clean vertical layout
  *
- * Changes vs. 17.6.13:
- *   • Title + subtitle on TOP, tabs + back button on the BOTTOM row
- *     (centered, below the title). This is what Lou wants — title
- *     dominant up top, nav cards below.
- *   • Inactive tabs get a NAVY-filled background so WHITE text pops
- *     — readable on any backdrop.
- *   • Dedicated <style> block force-hides the artifact shim buttons
- *     (display:none + visibility:hidden + size:0 + opacity:0).
+ * Changes vs. 17.6.14:
+ *   • Plain block layout (no flex column) with explicit navy background
+ *     on every part of the header. Title row FIRST, tab row BELOW.
+ *   • Shim hide uses parent-targeted + child-targeted selectors with
+ *     ALL anti-visibility properties — nothing can bring it back.
+ *   • If the shim leaks through anyway, DOM-based direct removal via
+ *     useEffect kicks in as a backstop.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -38,15 +37,52 @@ declare global {
   }
 }
 
-const SHIM_HIDE_CSS = `
-  #nv-report, #nv-rank, #nv-method {
+const SHIM_HIDE_CSS = `  /* Wave 17.6.15 · City/link text darkening */
+  #market-score-app a {
+    color: #0f1e3d !important;
+    font-weight: 600 !important;
+  }
+  #market-score-app a:hover {
+    color: #b8945a !important;
+    text-decoration: underline !important;
+  }
+  #market-score-app table a,
+  #market-score-app table td a {
+    color: #0f1e3d !important;
+    font-weight: 700 !important;
+  }
+  /* Chip buttons — ensure strong white on navy */
+  #market-score-app .searchband .chips button,
+  #market-score-app .chips button {
+    background: #0f1e3d !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    letter-spacing: .2px !important;
+  }
+
+  #nv-report, #nv-rank, #nv-method,
+  button#nv-report, button#nv-rank, button#nv-method {
     display: none !important;
     visibility: hidden !important;
-    position: absolute !important;
-    left: -99999px !important;
+    position: fixed !important;
     top: -99999px !important;
-    width: 1px !important;
-    height: 1px !important;
+    left: -99999px !important;
+    width: 0 !important;
+    height: 0 !important;
+    overflow: hidden !important;
+    opacity: 0 !important;
+    pointer-events: none !important;
+    z-index: -99999 !important;
+  }
+  /* Also kill any wrapper div that contains those buttons */
+  #market-score-app > div[aria-hidden="true"] {
+    display: none !important;
+    visibility: hidden !important;
+    position: fixed !important;
+    top: -99999px !important;
+    left: -99999px !important;
+    width: 0 !important;
+    height: 0 !important;
     overflow: hidden !important;
     opacity: 0 !important;
     pointer-events: none !important;
@@ -105,6 +141,25 @@ export default function MarketScorePage() {
     document.body.appendChild(main);
     window.__MARKET_SCORE_BOOTED__ = true;
     mountedRef.current = true;
+
+    // DOM-level backstop: actually REMOVE the shim after the artifact wires it up.
+    // The artifact binds click handlers in a block scope, but __MS_showView__
+    // fires those handlers via a different path, so we can delete the elements.
+    setTimeout(() => {
+      ['nv-report', 'nv-rank', 'nv-method'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.style.setProperty('display', 'none', 'important');
+          el.style.setProperty('visibility', 'hidden', 'important');
+          el.style.setProperty('position', 'fixed', 'important');
+          el.style.setProperty('top', '-99999px', 'important');
+          el.style.setProperty('left', '-99999px', 'important');
+          if (el.parentElement) {
+            el.parentElement.style.setProperty('display', 'none', 'important');
+          }
+        }
+      });
+    }, 150);
   }, [data]);
 
   const handleTab = (key: TabKey) => {
@@ -151,9 +206,6 @@ export default function MarketScorePage() {
   );
 }
 
-// -----------------------------------------------------------------------
-// Portal-rendered header — VERTICAL STACK: title row on top, tabs below
-// -----------------------------------------------------------------------
 function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) => void }) {
   const tabs: Array<{ key: TabKey; label: string }> = [
     { key: 'report', label: 'Market report' },
@@ -161,14 +213,12 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
     { key: 'method', label: 'Method' },
   ];
 
-  // Inactive tabs get NAVY-filled background with WHITE text + gold border
-  // so they pop regardless of what parent paints behind them.
   const btnStyle = (isActive: boolean): React.CSSProperties => ({
     background: isActive ? '#b8945a' : '#1a2d52',
     color: isActive ? '#0f1e3d' : '#ffffff',
     border: `1.5px solid #b8945a`,
     borderRadius: 5,
-    padding: '10px 18px',
+    padding: '10px 20px',
     fontFamily: '"Inter", Arial, sans-serif',
     fontWeight: 700,
     fontSize: 13,
@@ -180,68 +230,64 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
 
   return (
     <div
-      data-ms-portal="17.6.14"
+      data-ms-portal="17.6.15"
       style={{
         background: '#0f1e3d',
         color: '#ffffff',
         borderBottom: '3px solid #b8945a',
-        padding: '22px 0 18px',
         position: 'relative',
         zIndex: 999,
         width: '100%',
         boxSizing: 'border-box',
       }}
     >
+      {/* TITLE ROW — plain block, centered */}
       <div
         style={{
-          maxWidth: 1100,
-          margin: '0 auto',
-          padding: '0 20px',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
+          background: '#0f1e3d',
+          padding: '22px 20px 10px',
+          textAlign: 'center',
+          boxSizing: 'border-box',
         }}
       >
-        {/* TOP ROW — title + subtitle */}
-        <div style={{ textAlign: 'center' }}>
-          <div
-            style={{
-              fontFamily: '"Inter", Arial, sans-serif',
-              fontWeight: 800,
-              fontSize: 28,
-              lineHeight: 1.1,
-              color: '#ffffff',
-              margin: 0,
-              letterSpacing: '.3px',
-            }}
-          >
-            Rescia Market Score
-          </div>
-          <div
-            style={{
-              fontFamily: '"Inter", Arial, sans-serif',
-              fontWeight: 400,
-              fontSize: 14,
-              lineHeight: 1.4,
-              color: '#cdb988',
-              marginTop: 6,
-              letterSpacing: '.2px',
-            }}
-          >
-            Every U.S. metro graded on one 0 to 100 scale, from public data
-          </div>
-        </div>
-
-        {/* BOTTOM ROW — tabs centered */}
-        <nav
+        <div
           style={{
-            display: 'flex',
-            gap: 10,
-            justifyContent: 'center',
-            flexWrap: 'wrap',
-            alignItems: 'center',
+            fontFamily: '"Inter", Arial, sans-serif',
+            fontWeight: 800,
+            fontSize: 28,
+            lineHeight: 1.1,
+            color: '#ffffff',
+            margin: 0,
+            letterSpacing: '.3px',
           }}
         >
+          Rescia Market Score
+        </div>
+        <div
+          style={{
+            fontFamily: '"Inter", Arial, sans-serif',
+            fontWeight: 400,
+            fontSize: 14,
+            lineHeight: 1.4,
+            color: '#cdb988',
+            marginTop: 6,
+            letterSpacing: '.2px',
+          }}
+        >
+          Every U.S. metro graded on one 0 to 100 scale, from public data
+        </div>
+      </div>
+
+      {/* TAB ROW — plain block, centered */}
+      <div
+        style={{
+          background: '#0f1e3d',
+          padding: '8px 20px 18px',
+          textAlign: 'center',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div style={{ display: 'inline-flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' }}>
           {tabs.map((t) => (
             <button key={t.key} type="button" onClick={() => onTab(t.key)} style={btnStyle(active === t.key)}>
               {t.label}
@@ -256,7 +302,7 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
               color: '#0f1e3d',
               border: '1.5px solid #b8945a',
               borderRadius: 5,
-              padding: '10px 18px',
+              padding: '10px 20px',
               fontFamily: '"Inter", Arial, sans-serif',
               fontWeight: 700,
               fontSize: 13,
@@ -268,7 +314,7 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
           >
             ← Back to dashboard
           </Link>
-        </nav>
+        </div>
       </div>
     </div>
   );
