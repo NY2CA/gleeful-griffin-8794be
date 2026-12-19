@@ -191,7 +191,6 @@ export default function MarketScorePage() {
 
       <style id="ms-shim-hide" dangerouslySetInnerHTML={{ __html: SHIM_HIDE_CSS }} />
 
-      <Navigation />
 
       {portalReady && typeof document !== 'undefined' &&
         createPortal(<PortalHeader active={activeTab} onTab={handleTab} />, document.body)
@@ -199,6 +198,7 @@ export default function MarketScorePage() {
 
       <style id="market-score-styles" dangerouslySetInnerHTML={{ __html: SHELL_STYLES }} />
 
+      <div style={{ height: 160 }} aria-hidden="true" />
       <div id="market-score-app" dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }} />
 
       <div id="market-score-watermark" aria-hidden="true">{watermarkRows}</div>
@@ -230,14 +230,18 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
 
   return (
     <div
-      data-ms-portal="17.6.15"
+      data-ms-portal="17.6.17"
       style={{
         background: '#0f1e3d',
         color: '#ffffff',
         borderBottom: '3px solid #b8945a',
-        position: 'relative',
-        zIndex: 999,
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        zIndex: 999999,
         width: '100%',
+        boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
         boxSizing: 'border-box',
       }}
     >
