@@ -90,6 +90,10 @@ export interface Deal {
 }
 
 export interface UserRecord {
+  /** Wave 17.7 · ISO8601 timestamp when the user was soft-deleted. */
+  deletedAt?: string;
+  /** Wave 17.7 · email of the admin who performed the soft-delete. */
+  deletedBy?: string;
   id: string;
   email: string;
   name: string;

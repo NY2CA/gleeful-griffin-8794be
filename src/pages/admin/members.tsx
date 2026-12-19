@@ -6,6 +6,7 @@ import Button from '@/components/Button';
 import Input from '@/components/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/lib/api';
+import BulkDeleteBar from '@/components/BulkDeleteBar';
 
 interface AdminUserRow {
   id: string;
@@ -40,6 +41,22 @@ export default function AdminMembersPage() {
   const [query, setQuery] = useState('');
   /** Wave 15.2 · row currently open in the grant-duration modal. */
   const [grantingRow, setGrantingRow] = useState<AdminUserRow | null>(null);
+  // Wave 17.7 · selected member emails for bulk soft-delete.
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const toggleSelect = (email: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(email)) next.delete(email);
+      else next.add(email);
+      return next;
+    });
+  };
+  const toggleSelectAll = (emails: string[]) => {
+    setSelected((prev) => {
+      const allSel = emails.length > 0 && emails.every((e) => prev.has(e));
+      return allSel ? new Set() : new Set(emails);
+    });
+  };
 
   // Auth gating: bounce non-logged-in to /login, non-admins to /dashboard.
   useEffect(() => {
@@ -199,9 +216,21 @@ export default function AdminMembersPage() {
           {/* Table */}
           <Card>
             <div className="overflow-x-auto">
+              <BulkDeleteBar
+                selected={selected}
+                onClear={() => setSelected(new Set())}
+                onDeleted={() => { setSelected(new Set()); load(); }}
+                selfEmail={user?.email}
+              />
               <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--ink-dim)', borderBottom: '1px solid var(--line)' }}>
+                    <Th><input
+                      type="checkbox"
+                      aria-label="Select all"
+                      checked={visible.length > 0 && visible.every((r) => selected.has(r.email))}
+                      onChange={() => toggleSelectAll(visible.map((r) => r.email))}
+                    /></Th>
                     <Th>Member</Th>
                     <Th>Joined</Th>
                     <Th>Source</Th>
@@ -211,13 +240,21 @@ export default function AdminMembersPage() {
                 </thead>
                 <tbody>
                   {!rows && (
-                    <tr><td colSpan={5} style={{ padding: 24, textAlign: 'center', color: 'var(--ink-dim)' }}>Loading members…</td></tr>
+                    <tr><td colSpan={6} style={{ padding: 24, textAlign: 'center', color: 'var(--ink-dim)' }}>Loading members…</td></tr>
                   )}
                   {rows && visible.length === 0 && (
-                    <tr><td colSpan={5} style={{ padding: 24, textAlign: 'center', color: 'var(--ink-dim)' }}>No members match this filter.</td></tr>
+                    <tr><td colSpan={6} style={{ padding: 24, textAlign: 'center', color: 'var(--ink-dim)' }}>No members match this filter.</td></tr>
                   )}
                   {visible.map((r) => (
                     <tr key={r.id} style={{ borderBottom: '1px solid var(--line)' }}>
+                      <Td>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${r.email}`}
+                          checked={selected.has(r.email)}
+                          onChange={() => toggleSelect(r.email)}
+                        />
+                      </Td>
                       <Td>
                         <div className="flex flex-col">
                           <span style={{ color: 'var(--navy)', fontWeight: 500 }}>{r.name}</span>
