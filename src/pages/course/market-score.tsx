@@ -1,26 +1,22 @@
 /**
- * Wave 17.5 · Rescia Market Score · members-only course tool
+ * Wave 17.6 · Rescia Market Score · members-only course tool (themed)
  *
- * Gated behind the same two checks the dashboard uses:
- *   1. useAuth()                   → signed-out members are bounced to /login
- *   2. useBilling().status.hasAccess → lapsed members see the access-ended message
+ * Carries forward the Wave 17.5 gating pattern and layers on the Mastery
+ * theme + three anti-replication defenses:
+ *   (B) iframe block        — meta CSP; the data endpoint sends the HTTP
+ *                             version in a Netlify Function header.
+ *   (C) prevent sharing     — diagonal name/email watermark on-screen,
+ *                             per-request logging server-side.
+ *   (D) scrape prevention   — 30 req/user/hr rate limit on the data API
+ *                             (enforced in the Netlify Function).
  *
- * The data file (361 KB) is NOT served from /public — it rides the gated
- * /api/market-score/data endpoint which re-verifies the bearer token and
- * recomputes hasAccess server-side. When a student's subscription ends,
- * this page closes automatically — there is no second access check to
- * forget to maintain.
- *
- * Linked from:
- *   • The member dashboard nav tile ("Market Score")
- *   • Course Module 1 (MSA & Market Selection) as the companion tool to
- *     the MSA Scorecard template
- *
- * Not surfaced on the Self-Study site (mastery-self-study repo). Those
- * students see no reference to it.
+ * The watermark is rendered as a fixed-position overlay that does NOT
+ * block clicks (`pointer-events: none`). It shows `Licensed to [Name] ·
+ * [email]` across a diagonal row — an attempted screenshot carries the
+ * student's identity on it, making casual sharing self-incriminating.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Head from 'next/head';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
@@ -36,11 +32,6 @@ import {
 
 type MarketRecord = Record<string, unknown>;
 
-/**
- * Shape of the pre-loaded data handed to the artifact JS via the window
- * global. The artifact script already knows the shape and parses it the
- * same way `fetch('data.json').then(r => r.json())` used to return.
- */
 declare global {
   interface Window {
     __MARKET_SCORE_DATA__?: MarketRecord[];
@@ -51,22 +42,25 @@ declare global {
 export default function MarketScorePage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  // Billing fires only once the user is loaded, to avoid a 401 flash.
   const { status: billing, loading: billingLoading } = useBilling({ enabled: !!user });
 
   const [data, setData] = useState<MarketRecord[] | null>(null);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [rateLimited, setRateLimited] = useState<string | null>(null);
   const mountedRef = useRef(false);
 
-  // Signed-out redirect — mirrors the dashboard pattern (dashboard.tsx:74).
+  // Watermark text — identifies the authenticated student on every copy of
+  // the UI they load. Falls back to the email if no name is set.
+  const watermarkText = useMemo(() => {
+    if (!user) return '';
+    const label = user.name?.trim() || user.email;
+    return `Licensed to ${label} · ${user.email}`;
+  }, [user]);
+
   useEffect(() => {
     if (!authLoading && !user) router.replace('/login');
   }, [authLoading, user, router]);
 
-  // Gated data fetch. Runs only when authenticated AND hasAccess is true.
-  // The endpoint recomputes hasAccess server-side, so a lapsed member
-  // calling the API directly also gets refused — this is the belt; the
-  // UpsellModal below is the suspenders.
   useEffect(() => {
     if (!user) return;
     if (!billing?.hasAccess) return;
@@ -79,15 +73,17 @@ export default function MarketScorePage() {
       .catch((err) => {
         if (cancelled) return;
         if (err instanceof ApiError && err.status === 401) {
-          // Token went stale between the billing check and the data fetch —
-          // kick back to login.
           router.replace('/login');
           return;
         }
         if (err instanceof ApiError && err.status === 403) {
-          // Access ended mid-session. Fall through to the access-ended UI;
-          // useBilling will catch up on its next refresh.
           setDataError('Your Mastery access has ended. Renew to restore the Market Score.');
+          return;
+        }
+        if (err instanceof ApiError && err.status === 429) {
+          setRateLimited(
+            'You have hit the hourly rate limit for the Market Score. Try again in a bit.'
+          );
           return;
         }
         setDataError(err instanceof Error ? err.message : 'Unable to load Market Score');
@@ -97,20 +93,14 @@ export default function MarketScorePage() {
     };
   }, [user, billing?.hasAccess, router]);
 
-  // Mount the artifact once the data is in hand. Markup goes in via
-  // dangerouslySetInnerHTML; the artifact's own JS then wires up every
-  // element by ID the same way the standalone Claude artifact does.
+  // Mount the artifact once data is in hand.
   useEffect(() => {
     if (!data) return;
     if (mountedRef.current) return;
     if (typeof window === 'undefined') return;
 
-    // Hand the pre-fetched data to the artifact's init path. The artifact
-    // script has been patched (see MarketScoreShell.ts) to read from this
-    // global instead of fetch('data.json').
     window.__MARKET_SCORE_DATA__ = data;
 
-    // Responsive-table MutationObserver — runs once, globally.
     if (!window.__MARKET_SCORE_BOOTED__) {
       const mut = document.createElement('script');
       mut.textContent = SHELL_MUTATION_OBSERVER_SCRIPT
@@ -119,8 +109,6 @@ export default function MarketScorePage() {
       document.body.appendChild(mut);
     }
 
-    // Main artifact script — defines the init + view handlers and calls
-    // the entry point which reads window.__MARKET_SCORE_DATA__.
     const main = document.createElement('script');
     main.textContent = SHELL_SCRIPT;
     document.body.appendChild(main);
@@ -131,16 +119,10 @@ export default function MarketScorePage() {
 
   // --- render states ----------------------------------------------------
 
-  if (authLoading) {
-    return <FullPageMessage title="Loading" body="Checking your session…" />;
-  }
-  if (!user) {
-    // Redirect in flight; render nothing to avoid a flash of the UI.
-    return null;
-  }
-  if (billingLoading) {
-    return <FullPageMessage title="Loading" body="Checking your access…" />;
-  }
+  if (authLoading) return <FullPageMessage title="Loading" body="Checking your session…" />;
+  if (!user) return null;
+  if (billingLoading) return <FullPageMessage title="Loading" body="Checking your access…" />;
+
   if (!billing?.hasAccess) {
     return (
       <AccessEnded
@@ -149,12 +131,26 @@ export default function MarketScorePage() {
       />
     );
   }
-  if (dataError) {
-    return <FullPageMessage title="Market Score" body={dataError} />;
-  }
-  if (!data) {
-    return <FullPageMessage title="Market Score" body="Loading market data…" />;
-  }
+  if (rateLimited) return <FullPageMessage title="Market Score" body={rateLimited} />;
+  if (dataError) return <FullPageMessage title="Market Score" body={dataError} />;
+  if (!data) return <FullPageMessage title="Market Score" body="Loading market data…" />;
+
+  // Watermark: 12 rows of repeated text, diagonal across the viewport.
+  // Rendered as a fixed overlay — `pointer-events: none` so clicks pass
+  // through to the UI underneath. CSS is inside MarketScoreShell.ts
+  // (#market-score-watermark + .ms-wm-row).
+  const watermarkRows = Array.from({ length: 12 }, (_, i) => (
+    <div
+      key={i}
+      className="ms-wm-row"
+      style={{ top: `${i * 90 - 60}px` }}
+      aria-hidden="true"
+    >
+      {Array.from({ length: 3 }, (_, j) => (
+        <span key={j}>{watermarkText}</span>
+      ))}
+    </div>
+  ));
 
   return (
     <>
@@ -162,38 +158,38 @@ export default function MarketScorePage() {
         <title>Market Score · Rescia Mastery</title>
         <meta name="robots" content="noindex, nofollow" />
         <meta name="googlebot" content="noindex, nofollow" />
-        {/* Per PLAN.md: private cache, nothing stays on an intermediary. */}
         <meta httpEquiv="Cache-Control" content="private, no-store" />
+        {/* (B) Content-Security-Policy · frame-ancestors — the modern
+             X-Frame-Options. Netlify Function sends the HTTP version for
+             the data endpoint; this meta covers the page document. */}
+        <meta httpEquiv="Content-Security-Policy" content="frame-ancestors 'none'" />
       </Head>
 
-      {/* The site's existing member nav. Kept outside the artifact DOM so
-          the artifact's #nv-* IDs don't collide with the site's nav IDs. */}
       <Navigation />
 
-      {/* Inline the artifact's own CSS. It is scoped under the IDs and
-          class names the artifact defines. The site's own Inter font is
-          already loaded by _document.tsx, so no Google Fonts link. */}
+      {/* Artifact CSS — scoped under #market-score-app so nothing leaks. */}
       <style
         id="market-score-styles"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: SHELL_STYLES }}
       />
 
-      {/* The artifact body markup. Script is injected separately via the
-          effect above so React doesn't try to re-run it on every render. */}
+      {/* Artifact body markup. Script is injected separately in the effect. */}
       <div
         id="market-score-app"
         // eslint-disable-next-line react/no-danger
         dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }}
       />
+
+      {/* (C) Diagonal watermark. Rendered LAST so it sits above the UI
+           in stacking order; `pointer-events: none` keeps the UI clickable. */}
+      <div id="market-score-watermark" aria-hidden="true">
+        {watermarkRows}
+      </div>
     </>
   );
 }
 
-/**
- * Small centered state used for the pre-data loading & error screens.
- * Matches the dashboard's muted navy-on-cream chrome.
- */
 function FullPageMessage({ title, body }: { title: string; body: string }) {
   return (
     <>
@@ -205,22 +201,16 @@ function FullPageMessage({ title, body }: { title: string; body: string }) {
           padding: '0 18px',
           textAlign: 'center',
           fontFamily: 'Inter, Arial, sans-serif',
-          color: '#172033',
+          color: 'var(--ink, #1a1a1a)',
         }}
       >
         <h1 style={{ fontSize: 24, margin: '0 0 8px', fontWeight: 700 }}>{title}</h1>
-        <p style={{ margin: 0, color: '#5a6478', fontSize: 15 }}>{body}</p>
+        <p style={{ margin: 0, color: 'var(--ink-dim, #4a4a52)', fontSize: 15 }}>{body}</p>
       </main>
     </>
   );
 }
 
-/**
- * Access-ended surface. Shown when a member is signed in but
- * useBilling().hasAccess is false (lapsed, canceled, past-due that
- * cleared the grace window, etc.). Routes them back to pricing or
- * dashboard — the site's own paywall surfaces handle the recovery flow.
- */
 function AccessEnded({
   onRenew,
   onDashboard,
@@ -242,13 +232,13 @@ function AccessEnded({
           padding: '0 18px',
           textAlign: 'center',
           fontFamily: 'Inter, Arial, sans-serif',
-          color: '#172033',
+          color: 'var(--ink, #1a1a1a)',
         }}
       >
         <h1 style={{ fontSize: 28, margin: '0 0 8px', fontWeight: 800 }}>
           Your Mastery access has ended
         </h1>
-        <p style={{ margin: '0 0 24px', color: '#5a6478', fontSize: 15, lineHeight: 1.55 }}>
+        <p style={{ margin: '0 0 24px', color: 'var(--ink-dim, #4a4a52)', fontSize: 15, lineHeight: 1.55 }}>
           The Market Score is a current-student tool. Renew your Mastery access to
           get back in — or head to your dashboard to see where you left off.
         </p>
@@ -256,14 +246,16 @@ function AccessEnded({
           <button
             onClick={onRenew}
             style={{
-              background: '#C0561F',
-              color: '#fff',
+              background: 'var(--gold, #b8945a)',
+              color: 'var(--navy, #0f1e3d)',
               border: 0,
-              borderRadius: 8,
+              borderRadius: 4,
               padding: '12px 22px',
-              font: '700 15px Inter, Arial, sans-serif',
+              font: '700 14px Inter, Arial, sans-serif',
               cursor: 'pointer',
               minHeight: 48,
+              letterSpacing: '.3px',
+              textTransform: 'uppercase',
             }}
           >
             Renew access
@@ -272,13 +264,15 @@ function AccessEnded({
             onClick={onDashboard}
             style={{
               background: 'transparent',
-              color: '#1F3864',
-              border: '1px solid #d5ddea',
-              borderRadius: 8,
+              color: 'var(--navy, #0f1e3d)',
+              border: '1px solid var(--line, #e6dfd0)',
+              borderRadius: 4,
               padding: '12px 22px',
-              font: '600 15px Inter, Arial, sans-serif',
+              font: '600 14px Inter, Arial, sans-serif',
               cursor: 'pointer',
               minHeight: 48,
+              letterSpacing: '.3px',
+              textTransform: 'uppercase',
             }}
           >
             Back to dashboard

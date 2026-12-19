@@ -6,6 +6,7 @@ import Button from '@/components/Button';
 import ProgressBar from '@/components/ProgressBar';
 import UpsellModal from '@/components/UpsellModal';
 import { useAuth } from '@/hooks/useAuth';
+import MarketScoreBar from '@/components/MarketScoreBar';
 import { useCourse } from '@/hooks/useCourse';
 import { useBilling } from '@/hooks/useBilling';
 import {
@@ -451,7 +452,10 @@ export default function DashboardPage() {
             </div>
           </section>
 
-          {/* ─── WEEKLY READS · admin-curated, fetched live (Wave 16.1) ── */}
+          {/* ─── Market Score · course companion tool (Wave 17.6) ──────── */}
+            <MarketScoreBar hasAccess={hasAccess} />
+
+            {/* ─── WEEKLY READS · admin-curated, fetched live (Wave 16.1) ── */}
           {/* Sits underneath the curriculum modules per dashboard layout
               spec. Pulls from /api/weekly-reads (CORS-open public endpoint)
               on mount; falls back to nothing if the blob is empty or the
