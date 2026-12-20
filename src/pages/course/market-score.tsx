@@ -18,6 +18,7 @@ import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { useBilling } from '@/hooks/useBilling';
 import { api, ApiError } from '@/lib/api';
+import { zipToCbsa, isZipCode } from '@/data/zip-to-cbsa';
 import Navigation from '@/components/Navigation';
 import {
   SHELL_STYLES,
