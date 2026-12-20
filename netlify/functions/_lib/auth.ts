@@ -146,3 +146,18 @@ export function newUserId(): string {
     Math.random().toString(36).slice(2, 8)
   );
 }
+
+/**
+ * Wave 17.13 · isAdminEmail
+ * Reads ADMIN_EMAILS from env (comma-separated list of admin email
+ * addresses) and returns true when the given email matches. Case
+ * insensitive. Trims whitespace. Used by admin-only Netlify functions.
+ */
+export function isAdminEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const admins = (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return admins.includes(email.toLowerCase());
+}
