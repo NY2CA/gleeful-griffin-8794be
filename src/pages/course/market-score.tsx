@@ -108,6 +108,99 @@ export default function MarketScorePage() {
     return `Licensed to ${label} · ${user.email}`;
   }, [user]);
 
+  // Wave 17.6.18.2 · ZIP code search support.
+  // Intercepts the artifact's search via keydown Enter on #q, click on the
+  // "Score this market" button, and form submit on #sform — all capture
+  // phase so we rewrite the input to a CBSA before artifact handlers run.
+  useEffect(() => {
+    if (!data) return;
+    if (typeof document === 'undefined') return;
+
+    const listeners: Array<{ el: EventTarget; type: string; fn: EventListener }> = [];
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const rewriteIfZip = (input: HTMLInputElement, ev: Event): boolean => {
+      const raw = (input.value || '').trim();
+      if (!raw) return false;
+      if (!isZipCode(raw)) return false;
+      const cbsa = zipToCbsa(raw);
+      if (cbsa) {
+        input.value = cbsa;
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        return true;
+      }
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+      // eslint-disable-next-line no-alert
+      alert(
+        `We don't have a market scored for ZIP ${raw} yet. Try the city name, or a nearby ZIP.`
+      );
+      return true;
+    };
+
+    const attach = () => {
+      const input = document.getElementById('q') as HTMLInputElement | null;
+      if (!input) return false;
+
+      input.setAttribute(
+        'placeholder',
+        'Search a metro or ZIP code, e.g. Austin, 78701, Charlotte'
+      );
+
+      const onKeydown = (e: Event) => {
+        const ke = e as KeyboardEvent;
+        if (ke.key !== 'Enter') return;
+        rewriteIfZip(input, e);
+      };
+      input.addEventListener('keydown', onKeydown, true);
+      listeners.push({ el: input, type: 'keydown', fn: onKeydown as EventListener });
+
+      const form = document.getElementById('sform');
+      if (form) {
+        const onSubmit = (e: Event) => rewriteIfZip(input, e);
+        form.addEventListener('submit', onSubmit, true);
+        listeners.push({ el: form, type: 'submit', fn: onSubmit as EventListener });
+      }
+
+      const app = document.getElementById('market-score-app');
+      if (app) {
+        const buttons = app.querySelectorAll('button');
+        buttons.forEach((btn) => {
+          const txt = (btn.textContent || '').toLowerCase();
+          if (txt.includes('score this market') || txt.includes('search')) {
+            const onClick = (e: Event) => rewriteIfZip(input, e);
+            btn.addEventListener('click', onClick, true);
+            listeners.push({ el: btn, type: 'click', fn: onClick as EventListener });
+          }
+        });
+      }
+
+      return true;
+    };
+
+    if (!attach()) {
+      let attempts = 0;
+      timer = setInterval(() => {
+        attempts += 1;
+        if (attach() || attempts > 30) {
+          if (timer) clearInterval(timer);
+          timer = null;
+        }
+      }, 150);
+    }
+
+    return () => {
+      if (timer) clearInterval(timer);
+      listeners.forEach(({ el, type, fn }) => {
+        try {
+          el.removeEventListener(type, fn, true);
+        } catch {
+          /* no-op */
+        }
+      });
+    };
+  }, [data]);
+
   useEffect(() => { if (!authLoading && !user) router.replace('/login'); }, [authLoading, user, router]);
   useEffect(() => { setPortalReady(true); }, []);
 
