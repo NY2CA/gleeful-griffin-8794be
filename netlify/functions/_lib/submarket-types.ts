@@ -1,5 +1,5 @@
 /**
- * Submarket Score schema (Wave 17.16 · expanded)
+ * Submarket Score schema (Wave 17.17 · historical growth)
  */
 
 export type Confidence = 'high' | 'medium' | 'low';
@@ -18,15 +18,16 @@ export interface SourcedMetric {
 export interface SubmarketPipeline extends SourcedMetric {
   permits_12mo: number | null;
   under_construction: number | null;
-  delivered_12mo: number | null;
-  delivered_24mo: number | null;
+  delivered_12mo: number | null;          // single-year avg (5-yr delta / 5)
+  delivered_60mo: number | null;          // 5-year total
+  delivered_60mo_pct: number | null;      // 5-yr % of base
 }
 
 export interface SubmarketSupply extends SourcedMetric {
   existing_units: number | null;
-  rental_vacancy_rate: number | null;    // for-rent vacant / (renter-occupied + for-rent vacant)
-  overall_vacancy_rate: number | null;   // all vacant / total units
-  vacant_for_rent: number | null;        // raw count
+  rental_vacancy_rate: number | null;
+  overall_vacancy_rate: number | null;
+  vacant_for_rent: number | null;
   active_listings: number | null;
 }
 
@@ -38,27 +39,27 @@ export interface SubmarketAbsorption extends SourcedMetric {
 
 export interface SubmarketDemand extends SourcedMetric {
   population: number | null;
-  pop_growth_1y: number | null;
+  pop_growth_5y: number | null;             // 5-yr CAGR
+  pop_growth_5y_total: number | null;       // 5-yr total % change
   employed: number | null;
   labor_force: number | null;
-  emp_growth_1y: number | null;
+  emp_growth_5y: number | null;
   median_income: number | null;
+  income_growth_5y: number | null;          // 5-yr CAGR
   per_capita_income: number | null;
   median_rent: number | null;
+  rent_growth_5y: number | null;            // 5-yr CAGR
   renter_share: number | null;
-  rent_burden_median: number | null;         // median rent as % of hh income (0-50+)
-  rent_burden_50_plus_share: number | null;  // share of renter hh paying 50%+
+  rent_burden_median: number | null;
+  rent_burden_50_plus_share: number | null;
 }
 
-/**
- * NEW (Wave 17.16): housing character — the shape of the stock itself.
- * Covers value, vintage, and ownership structure.
- */
 export interface SubmarketCharacter extends SourcedMetric {
   median_home_value: number | null;
+  value_growth_5y: number | null;           // 5-yr CAGR
   median_year_built: number | null;
-  price_to_rent: number | null;              // home value / (annual rent)
-  owner_share: number | null;                // owner-occupied / total tenure
+  price_to_rent: number | null;
+  owner_share: number | null;
 }
 
 export interface SubmarketVerdict {
@@ -71,6 +72,8 @@ export interface SubmarketMeta {
   coverage: number;
   data_sources: string[];
   last_full_refresh: string;
+  baseline_vintage?: string;                 // for 5-yr growth
+  current_vintage?: string;
 }
 
 export interface SubmarketScore {
@@ -78,13 +81,11 @@ export interface SubmarketScore {
   cbsa: string;
   name: string;
   as_of: string;
-
   pipeline: SubmarketPipeline;
   supply: SubmarketSupply;
   absorption: SubmarketAbsorption;
   demand: SubmarketDemand;
   character: SubmarketCharacter;
-
   verdict: SubmarketVerdict;
   meta: SubmarketMeta;
 }

@@ -1,16 +1,9 @@
 /**
- * Submarket drill-down panel · Wave 17.16 (expanded)
+ * Submarket drill-down panel · Wave 17.17 (historical growth)
  *
- * Renders beneath the search band when the student searches a ZIP.
- * Mirrors Market Score's visual language and shows:
- *   • Demand (live, expanded): population, income, per-capita income,
- *     rent, rent burden, renter share
- *   • Supply (live, new): existing units, rental vacancy, overall
- *     vacancy, for-rent units — all derived from Census ACS 5-year
- *   • Market character (live, new): home value, price-to-rent,
- *     median year built, owner share
- *   • Pipeline, Absorption, Concessions: honest placeholder cards
- *     naming the source we're building toward and the ship wave
+ * Adds growth-rate columns to Demand + Character cards and populates
+ * the Pipeline card with delivered-units totals (5-yr delta from Census
+ * ACS vintage comparison).
  */
 
 import { useEffect, useState } from 'react';
@@ -23,20 +16,29 @@ interface SourcedMetric {
   last_refresh: string;
 }
 
+interface Pipeline extends SourcedMetric {
+  permits_12mo: number | null;
+  under_construction: number | null;
+  delivered_12mo: number | null;
+  delivered_60mo: number | null;
+  delivered_60mo_pct: number | null;
+}
 interface Demand extends SourcedMetric {
   population: number | null;
-  pop_growth_1y: number | null;
+  pop_growth_5y: number | null;
+  pop_growth_5y_total: number | null;
   employed: number | null;
   labor_force: number | null;
-  emp_growth_1y: number | null;
+  emp_growth_5y: number | null;
   median_income: number | null;
+  income_growth_5y: number | null;
   per_capita_income: number | null;
   median_rent: number | null;
+  rent_growth_5y: number | null;
   renter_share: number | null;
   rent_burden_median: number | null;
   rent_burden_50_plus_share: number | null;
 }
-
 interface Supply extends SourcedMetric {
   existing_units: number | null;
   rental_vacancy_rate: number | null;
@@ -44,19 +46,19 @@ interface Supply extends SourcedMetric {
   vacant_for_rent: number | null;
   active_listings: number | null;
 }
-
 interface Character extends SourcedMetric {
   median_home_value: number | null;
+  value_growth_5y: number | null;
   median_year_built: number | null;
   price_to_rent: number | null;
   owner_share: number | null;
 }
-
 interface SubmarketRecord {
   zip: string;
   cbsa: string;
   name: string;
   as_of: string;
+  pipeline?: Pipeline;
   demand: Demand;
   supply?: Supply;
   character?: Character;
@@ -64,6 +66,8 @@ interface SubmarketRecord {
     coverage: number;
     data_sources: string[];
     last_full_refresh: string;
+    baseline_vintage?: string;
+    current_vintage?: string;
   };
 }
 
@@ -116,14 +120,9 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
 
   if (!zip) return null;
   const submarketName = submarketForZip(zip) || `ZIP ${zip}`;
-  const hasSupplyData =
-    record?.supply &&
-    (record.supply.existing_units != null ||
-      record.supply.rental_vacancy_rate != null);
-  const hasCharacterData =
-    record?.character &&
-    (record.character.median_home_value != null ||
-      record.character.median_year_built != null);
+  const hasPipeline = !!record?.pipeline?.delivered_60mo || record?.pipeline?.delivered_12mo != null;
+  const hasSupply = !!record?.supply?.existing_units;
+  const hasCharacter = !!record?.character?.median_home_value;
 
   return (
     <section
@@ -135,7 +134,6 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
         color: '#1a1a1a',
       }}
     >
-      {/* Banner */}
       <div
         style={{
           background: '#0f1e3d',
@@ -161,8 +159,11 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
       {record && !loading && (
         <div style={{ display: 'grid', gap: 14 }}>
           <div style={metaStrip}>
-            Coverage {record.meta.coverage}% · sources:{' '}
-            {record.meta.data_sources.join(', ')} · last refresh{' '}
+            Coverage {record.meta.coverage}% ·{' '}
+            {record.meta.baseline_vintage && record.meta.current_vintage
+              ? `Growth vs ${record.meta.baseline_vintage} · Current vintage ${record.meta.current_vintage} · `
+              : ''}
+            last refresh{' '}
             {new Date(record.meta.last_full_refresh).toLocaleDateString()}
           </div>
 
@@ -176,67 +177,124 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           >
             <MetricGrid
               rows={[
-                ['Population', num(record.demand.population)],
-                ['Employed', num(record.demand.employed)],
-                ['Labor force', num(record.demand.labor_force)],
-                ['Median household income', money(record.demand.median_income)],
-                ['Per capita income', money(record.demand.per_capita_income)],
-                ['Median gross rent', money(record.demand.median_rent)],
                 [
-                  'Renter share',
-                  pct(record.demand.renter_share),
+                  'Population',
+                  num(record.demand.population),
+                  growthLine(record.demand.pop_growth_5y, '5-yr CAGR'),
                 ],
+                [
+                  'Employed',
+                  num(record.demand.employed),
+                  growthLine(record.demand.emp_growth_5y, '5-yr CAGR'),
+                ],
+                ['Labor force', num(record.demand.labor_force), null],
+                [
+                  'Median household income',
+                  money(record.demand.median_income),
+                  growthLine(record.demand.income_growth_5y, '5-yr CAGR'),
+                ],
+                [
+                  'Per capita income',
+                  money(record.demand.per_capita_income),
+                  null,
+                ],
+                [
+                  'Median gross rent',
+                  money(record.demand.median_rent),
+                  growthLine(record.demand.rent_growth_5y, '5-yr CAGR'),
+                ],
+                ['Renter share', pct(record.demand.renter_share), null],
                 [
                   'Rent burden (median)',
                   record.demand.rent_burden_median != null
                     ? `${record.demand.rent_burden_median.toFixed(1)}%`
                     : 'n/a',
+                  null,
                 ],
                 [
-                  'Severely burdened renters (50%+)',
+                  'Severely burdened renters',
                   pct(record.demand.rent_burden_50_plus_share),
+                  null,
                 ],
               ]}
             />
           </DataCard>
 
-          {/* SUPPLY — now live */}
-          {hasSupplyData ? (
+          {/* PIPELINE */}
+          {hasPipeline ? (
+            <DataCard
+              title="Pipeline"
+              status="live"
+              source={record.pipeline!.source}
+              confidence={record.pipeline!.confidence}
+              lastRefresh={record.pipeline!.last_refresh}
+              note="Delivered units derived from Census ACS 5-yr vintage comparison (2023 vs 2018). Net new housing stock, not permits per se. Forward-looking permits + under-construction counts add in Wave 17.18 via Census BPS + city feeds."
+            >
+              <MetricGrid
+                rows={[
+                  [
+                    'Delivered (5-yr total)',
+                    num(record.pipeline!.delivered_60mo),
+                    record.pipeline!.delivered_60mo_pct != null
+                      ? `${(record.pipeline!.delivered_60mo_pct * 100).toFixed(1)}% of 2018 base`
+                      : null,
+                  ],
+                  [
+                    'Delivered (annual avg)',
+                    num(record.pipeline!.delivered_12mo),
+                    'Averaged across the 5-yr window',
+                  ],
+                  [
+                    'Permits (trailing 12mo)',
+                    'in progress · 17.18',
+                    null,
+                  ],
+                  [
+                    'Under construction',
+                    'in progress · 17.19',
+                    null,
+                  ],
+                ]}
+              />
+            </DataCard>
+          ) : (
+            <DataCard
+              title="Pipeline"
+              status="in-progress"
+              source="Census ACS vintages + HUD + Census BPS + city feeds"
+              shipsIn="Wave 17.18"
+            >
+              <p style={placeholderText}>
+                Delivered units, permits, and under-construction counts.
+              </p>
+            </DataCard>
+          )}
+
+          {/* SUPPLY */}
+          {hasSupply ? (
             <DataCard
               title="Supply"
               status="live"
               source={record.supply!.source}
               confidence={record.supply!.confidence}
               lastRefresh={record.supply!.last_refresh}
-              note="Current inventory and vacancy from Census ACS 5-year. Active-listing counts (Zumper + Apartments.com scrapes) and concessions ship in Wave 17.18."
+              note="Current inventory and vacancy from Census ACS 5-year. Active listings and concessions ship in Wave 17.19."
             >
               <MetricGrid
                 rows={[
-                  ['Existing housing units', num(record.supply!.existing_units)],
-                  ['Rental vacancy rate', pct(record.supply!.rental_vacancy_rate)],
-                  ['Overall vacancy rate', pct(record.supply!.overall_vacancy_rate)],
-                  ['Units listed for rent', num(record.supply!.vacant_for_rent)],
-                  ['Active listings (live pulse)', 'in progress · 17.18'],
-                  ['Concessions tracked', 'in progress · 17.17'],
+                  ['Existing housing units', num(record.supply!.existing_units), null],
+                  ['Rental vacancy rate', pct(record.supply!.rental_vacancy_rate), null],
+                  ['Overall vacancy rate', pct(record.supply!.overall_vacancy_rate), null],
+                  ['Units listed for rent', num(record.supply!.vacant_for_rent), null],
+                  ['Active listings', 'in progress · 17.19', null],
+                  ['Concessions tracked', 'in progress · 17.19', null],
                 ]}
               />
             </DataCard>
-          ) : (
-            <DataCard
-              title="Supply"
-              status="in-progress"
-              source="Yardi Matrix quarterly reports + Zumper listings"
-              shipsIn="Wave 17.17–17.18"
-            >
-              <p style={placeholderText}>
-                Existing multifamily inventory, submarket vacancy rate, and active
-                listings as a current-supply proxy.
-              </p>
-            </DataCard>
-          )}
+          ) : null}
 
-          {/* MARKET CHARACTER — new */}
-          {hasCharacterData && (
+          {/* MARKET CHARACTER */}
+          {hasCharacter ? (
             <DataCard
               title="Market character"
               status="live"
@@ -246,64 +304,59 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
             >
               <MetricGrid
                 rows={[
-                  ['Median home value', money(record.character!.median_home_value)],
+                  [
+                    'Median home value',
+                    money(record.character!.median_home_value),
+                    growthLine(record.character!.value_growth_5y, '5-yr CAGR'),
+                  ],
                   [
                     'Price-to-rent',
                     record.character!.price_to_rent != null
                       ? `${record.character!.price_to_rent.toFixed(1)}x`
                       : 'n/a',
+                    null,
                   ],
                   [
                     'Median year built',
                     record.character!.median_year_built != null
                       ? Math.round(record.character!.median_year_built).toString()
                       : 'n/a',
+                    null,
                   ],
-                  ['Owner-occupied share', pct(record.character!.owner_share)],
+                  [
+                    'Owner-occupied share',
+                    pct(record.character!.owner_share),
+                    null,
+                  ],
                 ]}
               />
             </DataCard>
-          )}
+          ) : null}
 
-          {/* PIPELINE */}
-          <DataCard
-            title="Pipeline"
-            status="in-progress"
-            source="HUD SOCDS + Census Building Permits Survey + city open-data feeds"
-            shipsIn="Wave 17.17"
-          >
-            <p style={placeholderText}>
-              Permits issued (trailing 12 months), units under construction, and
-              units delivered. National coverage via HUD + Census; city-level
-              precision for Riverside/IE, Dallas, Miami, Charlotte, Phoenix.
-            </p>
-          </DataCard>
-
-          {/* ABSORPTION */}
+          {/* ABSORPTION — still placeholder */}
           <DataCard
             title="Absorption"
             status="in-progress"
             source="Yardi Matrix + vacancy-trend inference"
-            shipsIn="Wave 17.17"
+            shipsIn="Wave 17.19"
           >
             <p style={placeholderText}>
               Units leased per month (trailing 12-month average), months to
-              stabilize at current pace, and direction (accelerating / steady /
-              decelerating).
+              stabilize at current pace, and direction.
             </p>
           </DataCard>
 
-          {/* CONCESSIONS */}
+          {/* CONCESSIONS — still placeholder */}
           <DataCard
             title="Concessions"
             status="in-progress"
             source="Scraped from Apartments.com + Zumper listings"
-            shipsIn="Wave 17.18"
+            shipsIn="Wave 17.19"
           >
             <p style={placeholderText}>
-              Free-rent weeks, move-in specials, and asking-rent discounts as
-              signals of soft-market lease-up pressure. Caveat on free data: we
-              can only capture concessions that advertise in listing copy.
+              Free-rent weeks, move-in specials, and asking-rent discounts.
+              Caveat: we can only capture concessions that advertise in listing
+              copy.
             </p>
           </DataCard>
         </div>
@@ -348,9 +401,7 @@ function DataCard({
         <StatusChip status={status} shipsIn={shipsIn} />
       </div>
       {children}
-      {note && (
-        <div style={noteStyle}>{note}</div>
-      )}
+      {note && <div style={noteStyle}>{note}</div>}
       <div style={footerStrip}>
         <span>
           <strong style={labelBold}>Source:</strong> {source}
@@ -372,21 +423,9 @@ function DataCard({
   );
 }
 
-function StatusChip({
-  status,
-  shipsIn,
-}: {
-  status: 'live' | 'in-progress';
-  shipsIn?: string;
-}) {
-  if (status === 'live') {
-    return <span style={liveChip}>Live</span>;
-  }
-  return (
-    <span style={progressChip}>
-      In progress{shipsIn ? ` · ${shipsIn}` : ''}
-    </span>
-  );
+function StatusChip({ status, shipsIn }: { status: 'live' | 'in-progress'; shipsIn?: string }) {
+  if (status === 'live') return <span style={liveChip}>Live</span>;
+  return <span style={progressChip}>In progress{shipsIn ? ` · ${shipsIn}` : ''}</span>;
 }
 
 function ConfidenceChip({ level }: { level: 'high' | 'medium' | 'low' }) {
@@ -396,12 +435,7 @@ function ConfidenceChip({ level }: { level: 'high' | 'medium' | 'low' }) {
         textTransform: 'uppercase',
         fontSize: 10,
         letterSpacing: '0.08em',
-        background:
-          level === 'high'
-            ? '#1d7a4a'
-            : level === 'medium'
-            ? '#b8945a'
-            : '#b3261e',
+        background: level === 'high' ? '#1d7a4a' : level === 'medium' ? '#b8945a' : '#b3261e',
         color: '#fff',
         padding: '1px 8px',
         borderRadius: 999,
@@ -413,7 +447,11 @@ function ConfidenceChip({ level }: { level: 'high' | 'medium' | 'low' }) {
   );
 }
 
-function MetricGrid({ rows }: { rows: Array<[string, string]> }) {
+function MetricGrid({
+  rows,
+}: {
+  rows: Array<[string, string, string | null]>;
+}) {
   return (
     <div
       style={{
@@ -422,7 +460,7 @@ function MetricGrid({ rows }: { rows: Array<[string, string]> }) {
         gap: 12,
       }}
     >
-      {rows.map(([label, value]) => (
+      {rows.map(([label, value, sublabel]) => (
         <div
           key={label}
           style={{
@@ -431,9 +469,7 @@ function MetricGrid({ rows }: { rows: Array<[string, string]> }) {
             padding: '10px 12px',
           }}
         >
-          <div style={{ fontSize: 11, color: '#4a4a52', marginBottom: 2 }}>
-            {label}
-          </div>
+          <div style={{ fontSize: 11, color: '#4a4a52', marginBottom: 2 }}>{label}</div>
           <div
             style={{
               fontFamily: '"Libre Caslon Text", Georgia, serif',
@@ -444,6 +480,9 @@ function MetricGrid({ rows }: { rows: Array<[string, string]> }) {
           >
             {value}
           </div>
+          {sublabel && (
+            <div style={{ fontSize: 11, color: '#4a4a52', marginTop: 2 }}>{sublabel}</div>
+          )}
         </div>
       ))}
     </div>
@@ -463,6 +502,12 @@ function money(v: number | null): string {
 function pct(v: number | null): string {
   if (v == null) return 'n/a';
   return `${(v * 100).toFixed(1)}%`;
+}
+function growthLine(v: number | null, label: string): string | null {
+  if (v == null) return null;
+  const arrow = v > 0 ? '▲' : v < 0 ? '▼' : '—';
+  const color = v > 0 ? '+' : '';
+  return `${arrow} ${color}${(v * 100).toFixed(1)}%/yr · ${label}`;
 }
 
 // ─── style blocks ────────────────────────────────────────────────────
