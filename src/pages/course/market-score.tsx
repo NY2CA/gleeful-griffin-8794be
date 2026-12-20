@@ -134,6 +134,10 @@ export default function MarketScorePage() {
       );
     };
 
+    // Guard against rewrite chain: keydown + click + submit all fire on
+    // the same user action, and without this we'd re-rewrite CBSA → new CBSA.
+    let lastRewritten: string | null = null;
+
     const rewriteIfZip = (input: HTMLInputElement | null, label: string): boolean => {
       if (!input) {
         console.log(`[MS-ZIP] ${label}: no input found`);
@@ -141,13 +145,34 @@ export default function MarketScorePage() {
       }
       const raw = (input.value || '').trim();
       if (!raw) return false;
+      // Skip if this is the CBSA we just wrote — the chain of listeners
+      // for this single user action is finishing up.
+      if (lastRewritten && raw === lastRewritten) {
+        console.log(`[MS-ZIP] ${label}: already rewrote to ${raw}, skipping`);
+        return true;
+      }
       if (!isZipCode(raw)) return false;
       const cbsa = zipToCbsa(raw);
       console.log(`[MS-ZIP] ${label}: ZIP="${raw}" → CBSA=${cbsa ?? 'null'}`);
       if (cbsa) {
-        input.value = cbsa;
+        // Use native value setter so React controlled inputs update state.
+        const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
+        const descriptor = proto
+          ? Object.getOwnPropertyDescriptor(proto, 'value')
+          : null;
+        const nativeSetter = descriptor && descriptor.set;
+        if (nativeSetter) {
+          nativeSetter.call(input, cbsa);
+        } else {
+          input.value = cbsa;
+        }
+        lastRewritten = cbsa;
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.dispatchEvent(new Event('change', { bubbles: true }));
+        console.log(`[MS-ZIP] ${label}: input.value now="${input.value}"`);
+        // Clear the guard on the next event-loop tick so a NEW user
+        // action starts fresh.
+        setTimeout(() => { lastRewritten = null; }, 500);
         return true;
       }
       return false;
