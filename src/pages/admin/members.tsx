@@ -234,7 +234,7 @@ export default function AdminMembersPage() {
               <BulkDeleteBar
                 selected={selected}
                 onClear={() => setSelected(new Set())}
-                onDeleted={() => { setSelected(new Set()); load(); }}
+                onDeleted={() => { setSelected(new Set()); void refresh(); }}
                 selfEmail={user?.email}
               />
               <table className="w-full text-sm" style={{ borderCollapse: 'collapse' }}>
