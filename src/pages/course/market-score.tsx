@@ -19,6 +19,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useBilling } from '@/hooks/useBilling';
 import { api, ApiError } from '@/lib/api';
 import { zipToCbsa, isZipCode } from '@/data/zip-to-cbsa';
+import SubmarketPanel from '@/components/SubmarketPanel';
 import Navigation from '@/components/Navigation';
 import {
   SHELL_STYLES,
@@ -101,6 +102,10 @@ export default function MarketScorePage() {
   const [activeTab, setActiveTab] = useState<TabKey>('report');
   const [portalReady, setPortalReady] = useState(false);
   const mountedRef = useRef(false);
+  // Wave 17.15 · track the ZIP the student last searched so the
+  // Submarket Panel can render beneath the MSA report.
+  const [activeZip, setActiveZip] = useState<string | null>(null);
+  const [activeMetroName, setActiveMetroName] = useState<string | null>(null);
 
   const watermarkText = useMemo(() => {
     if (!user) return '';
@@ -389,6 +394,10 @@ export default function MarketScorePage() {
 
       <div style={{ height: 160 }} aria-hidden="true" />
       <div id="market-score-app" dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }} />
+
+      {/* Wave 17.15 · Submarket drill-down. Renders only when the
+          student searched a ZIP. */}
+      <SubmarketPanel zip={activeZip} metroName={activeMetroName} />
 
       <div id="market-score-watermark" aria-hidden="true">{watermarkRows}</div>
     </>
