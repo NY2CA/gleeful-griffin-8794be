@@ -39,7 +39,7 @@ export default async function handler(
   // Admin-only; this hits Census API quota and writes a lot of Blobs
   try {
     const session = await requireSession(req);
-    if (!isAdminEmail(session.email)) {
+    if (!session || !isAdminEmail(session.email)) {
       return json({ error: 'Forbidden' }, 403);
     }
   } catch {

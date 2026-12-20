@@ -17,7 +17,7 @@ export default async function handler(
 ): Promise<Response> {
   try {
     const session = await requireSession(req);
-    if (!isAdminEmail(session.email)) {
+    if (!session || !isAdminEmail(session.email)) {
       return json({ error: 'Forbidden' }, 403);
     }
   } catch {
