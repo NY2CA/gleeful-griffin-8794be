@@ -108,128 +108,139 @@ export default function MarketScorePage() {
     return `Licensed to ${label} · ${user.email}`;
   }, [user]);
 
-  // Wave 17.6.18.3 · ZIP code search support (document-level nuclear).
-  // The artifact may bind its search in ways capture-phase element listeners
-  // can't preempt. So we listen at document level (capture) for keydown,
-  // click, and submit — and rewrite any ZIP in the search input before the
-  // artifact's handlers read it. Also rewrite on `input` event so pasting
-  // a ZIP replaces it immediately with the CBSA. Diagnostics logged to
-  // the console so we can confirm it's firing.
+  // Wave 17.6.18.6 · ZIP code search support (chip-click strategy).
+  // The Market Score artifact uses React synthetic events, so rewriting
+  // input.value from DOM doesn't update the React state the search
+  // handler reads. Instead, we intercept the search BEFORE it runs,
+  // resolve the ZIP to a CBSA, find a matching chip button, and click
+  // THAT — the chip dispatches a React-friendly click that triggers
+  // the artifact's own display function.
   useEffect(() => {
     if (!data) return;
     if (typeof document === 'undefined') return;
 
-    console.log('[MS-ZIP] hook mounted');
+    console.log('[MS-ZIP] hook mounted (chip-click strategy)');
 
-    const findInput = (): HTMLInputElement | null => {
-      // Try several candidate selectors.
+    // Guard to prevent infinite loops when we programmatically click chips.
+    let suppressNext = false;
+
+    const findInput = (): HTMLInputElement | null =>
+      (document.getElementById('q') as HTMLInputElement | null) ||
+      (document.querySelector('#market-score-app input') as HTMLInputElement | null);
+
+    const findMetroByCbsa = (cbsa: string): { name: string } | null => {
+      const list = (window as unknown as {
+        __MARKET_SCORE_DATA__?: Array<{ cbsa: string; name: string }>;
+      }).__MARKET_SCORE_DATA__;
+      if (!list) return null;
+      return list.find((m) => m.cbsa === cbsa) || null;
+    };
+
+    const findChip = (cbsa: string, metroName: string | null): HTMLButtonElement | null => {
+      // Prefer data-cb attribute if present on any button.
+      const byData = document.querySelector(
+        `button[data-cb="${cbsa}"]`
+      ) as HTMLButtonElement | null;
+      if (byData) return byData;
+
+      // Fall back: match by text content against the chip labels.
+      if (!metroName) return null;
+      const firstWord = metroName.split(/[-,]/)[0].trim().toLowerCase();
+      const buttons = Array.from(
+        document.querySelectorAll('button')
+      ) as HTMLButtonElement[];
       return (
-        (document.getElementById('q') as HTMLInputElement | null) ||
-        (document.querySelector(
-          '#market-score-app input[type="text"], #market-score-app input[type="search"], #market-score-app input:not([type])'
-        ) as HTMLInputElement | null) ||
-        (document.querySelector(
-          '#market-score-app input'
-        ) as HTMLInputElement | null)
+        buttons.find((b) => {
+          const t = (b.textContent || '').trim().toLowerCase();
+          // Chip buttons are short labels — skip header buttons etc.
+          if (t.length === 0 || t.length > 40) return false;
+          if (t.includes('score this market')) return false;
+          if (t.includes('market report')) return false;
+          if (t.includes('rankings')) return false;
+          if (t.includes('method')) return false;
+          if (t.includes('back to dashboard')) return false;
+          return t.startsWith(firstWord) || t.includes(firstWord);
+        }) || null
       );
     };
 
-    // Guard against rewrite chain: keydown + click + submit all fire on
-    // the same user action, and without this we'd re-rewrite CBSA → new CBSA.
-    let lastRewritten: string | null = null;
-
-    const rewriteIfZip = (input: HTMLInputElement | null, label: string): boolean => {
-      if (!input) {
-        console.log(`[MS-ZIP] ${label}: no input found`);
-        return false;
-      }
+    const handleZipAttempt = (ev: Event): boolean => {
+      if (suppressNext) return false;
+      const input = findInput();
+      if (!input) return false;
       const raw = (input.value || '').trim();
       if (!raw) return false;
-      // Skip if this is the CBSA we just wrote — the chain of listeners
-      // for this single user action is finishing up.
-      if (lastRewritten && raw === lastRewritten) {
-        console.log(`[MS-ZIP] ${label}: already rewrote to ${raw}, skipping`);
-        return true;
-      }
       if (!isZipCode(raw)) return false;
-      const cbsa = zipToCbsa(raw);
-      console.log(`[MS-ZIP] ${label}: ZIP="${raw}" → CBSA=${cbsa ?? 'null'}`);
-      if (cbsa) {
-        // Use native value setter so React controlled inputs update state.
-        const proto = window.HTMLInputElement && window.HTMLInputElement.prototype;
-        const descriptor = proto
-          ? Object.getOwnPropertyDescriptor(proto, 'value')
-          : null;
-        const nativeSetter = descriptor && descriptor.set;
-        if (nativeSetter) {
-          nativeSetter.call(input, cbsa);
-        } else {
-          input.value = cbsa;
-        }
-        lastRewritten = cbsa;
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.dispatchEvent(new Event('change', { bubbles: true }));
-        console.log(`[MS-ZIP] ${label}: input.value now="${input.value}"`);
-        // Clear the guard on the next event-loop tick so a NEW user
-        // action starts fresh.
-        setTimeout(() => { lastRewritten = null; }, 500);
-        return true;
-      }
-      return false;
-    };
 
-    // Document-level listeners (capture phase).
-    const onDocKeydown = (e: Event) => {
-      const ke = e as KeyboardEvent;
-      if (ke.key !== 'Enter') return;
-      const input = findInput();
-      const rewrote = rewriteIfZip(input, 'keydown');
-      if (!rewrote && input && isZipCode((input.value || '').trim())) {
-        // ZIP typed but no mapping — block and alert.
-        e.preventDefault();
-        e.stopImmediatePropagation();
+      const cbsa = zipToCbsa(raw);
+      console.log(`[MS-ZIP] ZIP="${raw}" → CBSA=${cbsa ?? 'null'}`);
+
+      // Block the artifact's search either way — we handle this.
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+
+      if (!cbsa) {
         // eslint-disable-next-line no-alert
         alert(
-          `We don't have a market scored for ZIP ${input.value} yet. Try the city name, or a nearby ZIP.`
+          `We don't have a market scored for ZIP ${raw} yet. Try the city name, or a nearby ZIP.`
         );
+        return true;
       }
+
+      const metro = findMetroByCbsa(cbsa);
+      const chip = findChip(cbsa, metro ? metro.name : null);
+      if (chip) {
+        console.log(`[MS-ZIP] clicking chip for ${metro ? metro.name : cbsa}`);
+        suppressNext = true;
+        // Clear input first so the chip's click sees a clean state.
+        try {
+          input.value = '';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch {
+          /* no-op */
+        }
+        chip.click();
+        setTimeout(() => {
+          suppressNext = false;
+        }, 500);
+        return true;
+      }
+
+      // No chip for this metro — tell the student the name.
+      const name = metro ? metro.name : `CBSA ${cbsa}`;
+      console.log(`[MS-ZIP] no chip for ${name}; asking student to type the name`);
+      // eslint-disable-next-line no-alert
+      alert(
+        `ZIP ${raw} is in ${name}. Not in the quick-list chips — type "${metro ? metro.name.split(/[-,]/)[0].trim() : ''}" in the search box, then click Score this market.`
+      );
+      return true;
     };
 
-    const onDocClick = (e: Event) => {
+    const onKeydown = (e: Event) => {
+      const ke = e as KeyboardEvent;
+      if (ke.key !== 'Enter') return;
+      handleZipAttempt(e);
+    };
+
+    const onClick = (e: Event) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
       const btn = target.closest('button');
       if (!btn) return;
       const txt = (btn.textContent || '').toLowerCase();
-      if (
-        !txt.includes('score this market') &&
-        !txt.includes('search') &&
-        !txt.includes('score market')
-      ) {
-        return;
-      }
-      const input = findInput();
-      const rewrote = rewriteIfZip(input, 'click');
-      if (!rewrote && input && isZipCode((input.value || '').trim())) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        // eslint-disable-next-line no-alert
-        alert(
-          `We don't have a market scored for ZIP ${input.value} yet. Try the city name, or a nearby ZIP.`
-        );
-      }
+      if (!txt.includes('score this market')) return;
+      handleZipAttempt(e);
     };
 
-    const onDocSubmit = (e: Event) => {
-      const input = findInput();
-      rewriteIfZip(input, 'submit');
+    const onSubmit = (e: Event) => {
+      handleZipAttempt(e);
     };
 
-    document.addEventListener('keydown', onDocKeydown, true);
-    document.addEventListener('click', onDocClick, true);
-    document.addEventListener('submit', onDocSubmit, true);
+    document.addEventListener('keydown', onKeydown, true);
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('submit', onSubmit, true);
 
-    // Placeholder updater — runs in a short loop until the input appears.
+    // Placeholder updater
     let attempts = 0;
     const placeholderTimer = setInterval(() => {
       attempts += 1;
@@ -239,18 +250,16 @@ export default function MarketScorePage() {
           'placeholder',
           'Search a metro or ZIP code, e.g. Austin, 78701, Charlotte'
         );
-        console.log('[MS-ZIP] placeholder updated on', input.id || '(unnamed input)');
         clearInterval(placeholderTimer);
       } else if (attempts > 40) {
-        console.log('[MS-ZIP] placeholder: input never appeared');
         clearInterval(placeholderTimer);
       }
     }, 150);
 
     return () => {
-      document.removeEventListener('keydown', onDocKeydown, true);
-      document.removeEventListener('click', onDocClick, true);
-      document.removeEventListener('submit', onDocSubmit, true);
+      document.removeEventListener('keydown', onKeydown, true);
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('submit', onSubmit, true);
       clearInterval(placeholderTimer);
     };
   }, [data]);
