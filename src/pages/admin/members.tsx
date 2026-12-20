@@ -193,6 +193,21 @@ export default function AdminMembersPage() {
                 <FilterChip current={filter} value="active" onSelect={setFilter} label="Active" />
                 <FilterChip current={filter} value="pending" onSelect={setFilter} label="Pending" />
                 <FilterChip current={filter} value="admin-granted" onSelect={setFilter} label="Admin-granted" />
+                <Link
+                  href="/admin/deleted"
+                  style={{
+                    marginLeft: 'auto',
+                    color: 'var(--ink-dim)',
+                    fontSize: 13,
+                    textDecoration: 'none',
+                    padding: '6px 10px',
+                    border: '1px solid var(--line)',
+                    borderRadius: 4,
+                    fontWeight: 500,
+                  }}
+                >
+                  View deleted →
+                </Link>
               </div>
               <div className="flex items-center gap-2 md:w-80">
                 <Input

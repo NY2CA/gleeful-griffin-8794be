@@ -379,3 +379,32 @@ export function isAdminEmail(email: string | null | undefined): boolean {
     .filter(Boolean)
     .includes(normalized);
 }
+
+
+/**
+ * Wave 17.8 · returns every user record in the store. Used by the
+ * /api/admin/list-deleted endpoint and the scheduled purge. Walks the
+ * Netlify Blobs list with pagination.
+ */
+export async function listAllUsers(): Promise<UserRecord[]> {
+  const store = usersStore();
+  const rows: UserRecord[] = [];
+  for await (const page of store.list({ paginate: true })) {
+    for (const blob of page.blobs) {
+      const rec = (await store.get(blob.key, { type: 'json' })) as UserRecord | null;
+      if (rec) rows.push(rec);
+    }
+  }
+  return rows;
+}
+
+/**
+ * Wave 17.8 · permanently removes a user record from the store. Used
+ * by the scheduled purge after the 30-day recovery window. The soft
+ * delete (deletedAt + deletedBy) is still what hides the user from
+ * the admin list during recovery; this is the irreversible step.
+ */
+export async function deleteUserRecord(user: UserRecord): Promise<void> {
+  const store = usersStore();
+  await store.delete(user.email);
+}

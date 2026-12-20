@@ -29,7 +29,11 @@ export default async (req: Request): Promise<Response> => {
       .map((u) => projectUser(u))
       .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 
-    return json({ users: rows, count: rows.length });
+    // Wave 17.8 · hide soft-deleted users by default; ?includeDeleted=true overrides.
+    const url = new URL(req.url);
+    const includeDeleted = url.searchParams.get('includeDeleted') === 'true';
+    const visible = includeDeleted ? rows : rows.filter((u) => !u.deletedAt);
+    return json({ users: visible, count: visible.length });
   } catch (err) {
     console.error('[admin-list-users] error', err);
     return error('Unable to list users', 500);

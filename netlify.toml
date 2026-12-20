@@ -46,3 +46,10 @@
 #   from   = "/api/*"
 #   to     = "/.netlify/functions/:splat"
 #   status = 200
+
+[functions."scheduled-purge-deleted"]
+  # Wave 17.8 · daily hard-delete pass for soft-deleted users past the
+  # 30-day recovery window. Schedule is declared via export const config
+  # in the function file; this block only reserves a name and the
+  # included_files slot.
+  included_files = []
