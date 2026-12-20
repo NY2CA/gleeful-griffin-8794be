@@ -36,8 +36,15 @@
   --shadow-soft: 0 20px 40px -16px rgba(15, 30, 61, 0.12);
   --shadow-lift: 0 20px 40px -16px rgba(15, 30, 61, 0.35);
 
-  /* Typography */
-  --display: 'Playfair Display', Georgia, serif;
+  /* Typography · Wave 17.10 · Brand trinity
+     --display: Cormorant invites (hero titles, grand welcomes)
+     --serif:   Libre Caslon Text documents (section headings, module
+                titles, and numbers — numbers in Caslon read as accounting,
+                numbers in a geometric sans read as advertising)
+     --sans:    Inter operates (UI chrome, buttons, tracked caps labels)
+     --mono:    JetBrains Mono for code  */
+  --display: 'Cormorant Garamond', 'Libre Caslon Text', Georgia, serif;
+  --serif:   'Libre Caslon Text', 'Cormorant Garamond', Georgia, serif;
   --sans:    'Inter', system-ui, -apple-system, sans-serif;
   --mono:    'JetBrains Mono', ui-monospace, monospace;
 
@@ -56,7 +63,14 @@ html, body {
 *, *::before, *::after { box-sizing: border-box; }
 a { color: inherit; text-decoration: none; }
 img { max-width: 100%; display: block; }
-h1, h2, h3, h4 { font-family: var(--display); color: var(--navy); letter-spacing: -0.01em; }
+/* Wave 17.10 · h1 invites (Cormorant), h2–h4 document (Caslon) */
+h1 { font-family: var(--display); color: var(--navy); letter-spacing: -0.01em; font-weight: 500; }
+h2, h3, h4 { font-family: var(--serif); color: var(--navy); letter-spacing: -0.005em; font-weight: 400; }
+
+/* Wave 17.10 · `.figure` utility — apply to any number display so it
+   reads as accounting: Caslon with tabular lining figures. Use on
+   progress counts, scores, dollar amounts, percentages. */
+.figure { font-family: var(--serif); font-variant-numeric: tabular-nums lining-nums; font-feature-settings: 'tnum' 1, 'lnum' 1; }
 
 /* ---------- Layout ---------- */
 .container {
