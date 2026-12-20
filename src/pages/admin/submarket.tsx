@@ -11,6 +11,8 @@ import Head from 'next/head';
 import Link from 'next/link';
 import { useAuth } from '@/hooks/useAuth';
 import { api } from '@/lib/api';
+import { zipToCbsa } from '@/data/zip-to-cbsa';
+import { submarketForZip } from '@/data/submarkets';
 
 type SubmarketRecord = {
   zip: string;
@@ -42,6 +44,8 @@ export default function AdminSubmarket() {
   const [ingesting, setIngesting] = useState(false);
   const [ingestResult, setIngestResult] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [metroMap, setMetroMap] = useState<Record<string, string>>({});
+  const [resolvedMetro, setResolvedMetro] = useState<string | null>(null);
   const [log, setLog] = useState<Array<{
     run_id: string;
     source: string;
@@ -57,6 +61,25 @@ export default function AdminSubmarket() {
       location.href = '/dashboard';
     }
   }, [loading, user]);
+
+  // Load the CBSA → metro name map once per page load.
+  useEffect(() => {
+    if (!user?.isAdmin) return;
+    let cancelled = false;
+    api<Array<{ cbsa: string; name: string }>>('/api/market-score/data')
+      .then((rows) => {
+        if (cancelled) return;
+        const map: Record<string, string> = {};
+        for (const r of rows) map[r.cbsa] = r.name;
+        setMetroMap(map);
+      })
+      .catch(() => {
+        /* non-fatal */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
 
   const loadLog = async () => {
     try {
@@ -89,6 +112,14 @@ export default function AdminSubmarket() {
       }>(`/api/admin/submarket-get?zip=${encodeURIComponent(zip)}`);
       setFound(data.found);
       if (data.record) setRecord(data.record);
+      // Resolve display name: curated submarket name first, MSA fallback.
+      const submarket = submarketForZip(zip);
+      if (submarket) {
+        setResolvedMetro(submarket);
+      } else {
+        const cbsa = zipToCbsa(zip);
+        setResolvedMetro(cbsa ? metroMap[cbsa] || null : null);
+      }
     } catch (err) {
       setLookupError(
         err instanceof Error ? err.message : 'Unexpected error'
@@ -229,7 +260,9 @@ export default function AdminSubmarket() {
           {record && (
             <div>
               <h3 style={{ fontSize: 16, marginBottom: 4 }}>
-                ZIP {record.zip} · coverage {record.meta.coverage}%
+                ZIP {record.zip}
+                {resolvedMetro ? ` · ${resolvedMetro}` : ''} · coverage{' '}
+                {record.meta.coverage}%
               </h3>
               <p style={{ color: '#4a4a52', fontSize: 13, marginTop: 0 }}>
                 Sources: {record.meta.data_sources.join(', ')} · last
