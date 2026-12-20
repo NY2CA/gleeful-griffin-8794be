@@ -406,11 +406,10 @@ export default function MarketScorePage() {
 
       <div style={{ height: 160 }} aria-hidden="true" />
       <div id="market-score-app" dangerouslySetInnerHTML={{ __html: SHELL_MARKUP }} />
-
-      {/* Wave 17.15 · Submarket drill-down. Renders only when the
-          student searched a ZIP. */}
-      <SubmarketPanel zip={activeZip} metroName={activeMetroName} />
-
+      {/* Wave 17.15.2 · SubmarketPanel portals into the artifact
+          flow, right above #v-report — sits beneath the search band
+          and pushes the MSA report down when a ZIP is searched. */}
+      <SubmarketPortal zip={activeZip} metroName={activeMetroName} />
       <div id="market-score-watermark" aria-hidden="true">{watermarkRows}</div>
     </>
   );
@@ -564,3 +563,69 @@ function AccessEnded({ onRenew, onDashboard }: { onRenew: () => void; onDashboar
     </>
   );
 }
+
+/**
+ * Wave 17.15.2 · SubmarketPortal
+ * Creates a mount node inside the artifact's content area (right above
+ * #v-report, directly beneath the search band) and renders the
+ * SubmarketPanel into it via React Portal.
+ */
+function SubmarketPortal({
+  zip,
+  metroName,
+}: {
+  zip: string | null;
+  metroName: string | null;
+}) {
+  const [host, setHost] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+
+    let mountNode: HTMLElement | null = null;
+    let attempts = 0;
+
+    const tryMount = (): boolean => {
+      const existing = document.getElementById('ms-submarket-mount');
+      if (existing) {
+        mountNode = existing;
+        setHost(existing);
+        return true;
+      }
+      const vReport = document.getElementById('v-report');
+      if (!vReport || !vReport.parentNode) return false;
+      const node = document.createElement('div');
+      node.id = 'ms-submarket-mount';
+      vReport.parentNode.insertBefore(node, vReport);
+      mountNode = node;
+      setHost(node);
+      return true;
+    };
+
+    if (!tryMount()) {
+      const timer = setInterval(() => {
+        attempts += 1;
+        if (tryMount() || attempts > 40) clearInterval(timer);
+      }, 100);
+      return () => {
+        clearInterval(timer);
+        if (mountNode && mountNode.parentNode) {
+          mountNode.parentNode.removeChild(mountNode);
+        }
+      };
+    }
+
+    return () => {
+      if (mountNode && mountNode.parentNode) {
+        mountNode.parentNode.removeChild(mountNode);
+      }
+    };
+  }, []);
+
+  if (!host) return null;
+  return createPortal(
+    <SubmarketPanel zip={zip} metroName={metroName} />,
+    host
+  );
+}
+
