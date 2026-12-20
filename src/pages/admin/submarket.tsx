@@ -72,7 +72,7 @@ export default function AdminSubmarket() {
   };
 
   const ingest = async () => {
-    if (!confirm('Run Census ACS ingestion for every ZCTA? This takes ~60s.'))
+    if (!confirm('Run Census ACS ingestion for every ZCTA? Runs in background for ~2-5 minutes.'))
       return;
     setIngesting(true);
     setIngestResult(null);
@@ -81,9 +81,9 @@ export default function AdminSubmarket() {
         run_id: string;
         status: string;
         records_written: number;
-      }>(`/api/ingest-census-acs`, { method: 'GET' });
+      }>(`/api/ingest-census-acs-background`, { method: 'GET' });
       setIngestResult(
-        `${data.status}: ${data.records_written.toLocaleString()} ZCTAs written (run ${data.run_id})`
+        `Ingestion started in background. Check back in ~2 minutes and spot-check a ZIP to confirm it populated.`
       );
     } catch (err) {
       setIngestResult(
