@@ -1,48 +1,52 @@
 /**
- * Census API client (Wave 17.13)
+ * Census API client (Wave 17.16 · expanded variables)
  *
- * Reads `CENSUS_API_KEY` from env. Queries the ACS 5-year ZCTA endpoint —
- * ZIP Code Tabulation Areas, Census's ZIP approximation. ZCTAs ≈ 5-digit
- * ZIPs for nearly every residential area, so we can query by ZIP directly
- * without a tract→ZIP aggregation step.
+ * Reads `CENSUS_API_KEY` from env. Queries the ACS 5-year ZCTA endpoint.
  *
  * API docs: https://www.census.gov/data/developers/data-sets/acs-5year.html
  */
 
 const CENSUS_BASE = 'https://api.census.gov/data';
-
-/**
- * ACS 5-year vintage. Census publishes the latest 5-year file ~December
- * each year, labelled with the end year. 2023 = 2019–2023 ACS 5-year,
- * released December 2024. Bump this annually.
- */
 export const ACS_VINTAGE = '2023';
 
 /**
- * Variables we pull for demand metrics. Codes come from the ACS 5-year
- * variable catalog (api.census.gov/data/2023/acs/acs5/variables.html).
+ * ACS 5-year variables pulled per ZCTA. Codes from the ACS variable
+ * catalog at api.census.gov/data/2023/acs/acs5/variables.html.
  */
 export const ACS_VARIABLES = {
-  // Total population
+  // --- Demand ----------------------------------------------------
   population: 'B01003_001E',
-  // In labor force, employed (civilian)
   employed: 'B23025_004E',
-  // Median household income (inflation-adjusted dollars)
+  labor_force: 'B23025_002E',
   median_income: 'B19013_001E',
-  // Median gross rent (dollars)
-  median_rent: 'B25064_001E',
-  // Total housing units (renter + owner)
-  total_housing_units: 'B25003_001E',
-  // Renter-occupied housing units (for renter share)
+  per_capita_income: 'B19301_001E',
+
+  // --- Housing supply --------------------------------------------
+  total_housing_units: 'B25002_001E',
+  occupied_units: 'B25002_002E',
+  vacant_units: 'B25002_003E',
+  vacant_for_rent: 'B25004_002E',
+  vacant_for_sale: 'B25004_004E',
+
+  // --- Tenure split (owner vs renter) ----------------------------
+  tenure_total: 'B25003_001E',
+  owner_units: 'B25003_002E',
   renter_units: 'B25003_003E',
+
+  // --- Rent & value ----------------------------------------------
+  median_rent: 'B25064_001E',
+  median_home_value: 'B25077_001E',
+  median_year_built: 'B25035_001E',
+
+  // --- Rent burden -----------------------------------------------
+  rent_burden_median: 'B25071_001E',          // median rent as % of hh income
+  rent_burden_30_to_49: 'B25070_007E',        // paying 30–49.9% of income
+  rent_burden_50_plus: 'B25070_010E',         // paying 50%+ of income
+  rent_burden_total: 'B25070_001E',           // denominator
 } as const;
 
 export type AcsVariableKey = keyof typeof ACS_VARIABLES;
 
-/**
- * Raw ACS values as returned from the Census API for a single ZCTA.
- * Nulls where Census reports the value as unreliable or missing.
- */
 export interface AcsZctaRaw {
   zcta: string;
   values: Record<AcsVariableKey, number | null>;
@@ -58,23 +62,20 @@ function readKey(): string {
   return k;
 }
 
-/**
- * Parse Census's "jagged array" response: row 0 is headers, rows 1+ are data.
- * A value of `null`, `-666666666`, or `-222222222` from the API means
- * "not available" and we normalize to `null`.
- */
 function normalizeAcsValue(raw: unknown): number | null {
   if (raw === null || raw === undefined) return null;
   const n = typeof raw === 'number' ? raw : parseFloat(String(raw));
   if (!Number.isFinite(n)) return null;
-  // Census sentinel values for "no data" or "estimate controlled"
   if (n <= -222222222) return null;
   return n;
 }
 
-/**
- * Fetch ACS 5-year values for a single ZCTA.
- */
+function emptyValues(): Record<AcsVariableKey, number | null> {
+  const out = {} as Record<AcsVariableKey, number | null>;
+  for (const k of Object.keys(ACS_VARIABLES) as AcsVariableKey[]) out[k] = null;
+  return out;
+}
+
 export async function fetchAcsForZcta(zcta: string): Promise<AcsZctaRaw> {
   const key = readKey();
   const varCodes = Object.values(ACS_VARIABLES).join(',');
@@ -104,10 +105,6 @@ export async function fetchAcsForZcta(zcta: string): Promise<AcsZctaRaw> {
   return { zcta, values };
 }
 
-/**
- * Fetch ACS values for ALL ZCTAs in one request. Returns ~33,000 rows.
- * Use this for bulk ingestion; fetchAcsForZcta for one-off lookups.
- */
 export async function fetchAcsForAllZctas(): Promise<AcsZctaRaw[]> {
   const key = readKey();
   const varCodes = Object.values(ACS_VARIABLES).join(',');
@@ -123,9 +120,7 @@ export async function fetchAcsForAllZctas(): Promise<AcsZctaRaw[]> {
 
   const headers = data[0] as string[];
   const zctaIdx = headers.indexOf('zip code tabulation area');
-  if (zctaIdx < 0) {
-    throw new Error('Census response missing ZCTA column');
-  }
+  if (zctaIdx < 0) throw new Error('Census response missing ZCTA column');
 
   const out: AcsZctaRaw[] = [];
   for (let i = 1; i < data.length; i++) {
@@ -142,15 +137,4 @@ export async function fetchAcsForAllZctas(): Promise<AcsZctaRaw[]> {
     out.push({ zcta, values });
   }
   return out;
-}
-
-function emptyValues(): Record<AcsVariableKey, number | null> {
-  return {
-    population: null,
-    employed: null,
-    median_income: null,
-    median_rent: null,
-    total_housing_units: null,
-    renter_units: null,
-  };
 }

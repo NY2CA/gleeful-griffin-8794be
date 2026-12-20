@@ -1,25 +1,16 @@
 /**
- * Submarket ingest · Census ACS 5-year (Wave 17.13)
+ * Submarket ingest · Census ACS 5-year (Wave 17.16 · expanded)
  *
- * On-demand ingestion endpoint. Triggered manually by admin:
- *   GET /api/ingest-census-acs
+ * Pulls expanded ACS variables and populates three categories at once:
+ * demand (expanded), supply (now live), character (new).
  *
- * Pulls the ACS 5-year values for every ZCTA in one shot (~33K rows,
- * returns ~3MB), writes each ZCTA to `submarket-raw/census-acs-5yr/{vintage}/{zip}`,
- * and (for now) also merges into `submarket-scores/{zip}` as the initial
- * demand-only record.
- *
- * Schedule: once a year after Census publishes the new vintage (typically
- * December). For now it's manual — we'll wire it to a scheduled function
- * once we have at least two sources merging into the same record.
- *
- * Gated by admin session.
+ * Runs as a Netlify Background Function (filename suffix `-background`
+ * gives us 15-min timeout) and writes in parallel batches.
  */
 
 import type { Context } from '@netlify/functions';
 import { fetchAcsForAllZctas, ACS_VINTAGE } from './_lib/census-api';
 import {
-  saveRaw,
   saveScore,
   getScoreByZip,
   logRefresh,
@@ -29,6 +20,9 @@ import * as censusAdapter from './_adapters/census-acs-tract';
 import type {
   SubmarketScore,
   RefreshLogEntry,
+  SubmarketDemand,
+  SubmarketSupply,
+  SubmarketCharacter,
 } from './_lib/submarket-types';
 import { requireSession, isAdminEmail } from './_lib/auth';
 
@@ -36,7 +30,6 @@ export default async function handler(
   req: Request,
   _ctx: Context
 ): Promise<Response> {
-  // Admin-only; this hits Census API quota and writes a lot of Blobs
   try {
     const session = await requireSession(req);
     if (!session || !isAdminEmail(session.email)) {
@@ -53,37 +46,41 @@ export default async function handler(
 
   try {
     const rows = await fetchAcsForAllZctas();
-
-    // Wave 17.13 fix4 · parallelize writes with concurrency 25.
-    // Serial Blobs writes hit the 15-min function ceiling. Batched to
-    // ~90s total.
     const CONCURRENCY = 25;
+
     const processRow = async (row: typeof rows[0]): Promise<void> => {
       const contribution = censusAdapter.scoreContribution(row);
       if (!contribution.demand) return;
+
       const existing = await getScoreByZip(row.zcta);
+      const sources = Array.from(
+        new Set([
+          ...(existing?.meta.data_sources ?? []),
+          contribution.demand.source,
+        ])
+      );
+      const now = new Date().toISOString();
+
       const merged: SubmarketScore = existing
         ? {
             ...existing,
             demand: contribution.demand,
-            as_of: new Date().toISOString(),
+            supply: contribution.supply ?? existing.supply,
+            character: contribution.character ?? existing.character,
+            as_of: now,
             meta: {
               ...existing.meta,
-              data_sources: Array.from(
-                new Set([
-                  ...existing.meta.data_sources,
-                  contribution.demand.source,
-                ])
-              ),
-              last_full_refresh: new Date().toISOString(),
+              data_sources: sources,
+              last_full_refresh: now,
             },
           }
         : bootstrapScore(row.zcta, contribution.demand.source, {
             demand: contribution.demand,
+            supply: contribution.supply,
+            character: contribution.character,
           });
+
       merged.meta.coverage = computeCoverage(merged);
-      // Skip raw cache for first ingestion — saves 50% of writes.
-      // Re-scoring runs can repopulate raw if needed.
       await saveScore(merged);
     };
 
@@ -142,14 +139,33 @@ function bootstrapScore(
     cbsa: '',
     name: zip,
     as_of: now,
-    pipeline: emptyCategory('No pipeline data yet'),
-    supply: emptyCategory('No supply data yet'),
+    pipeline: {
+      source: 'none',
+      confidence: 'low',
+      last_refresh: now,
+      permits_12mo: null,
+      under_construction: null,
+      delivered_12mo: null,
+      delivered_24mo: null,
+    },
+    supply: {
+      source: 'none',
+      confidence: 'low',
+      last_refresh: now,
+      existing_units: null,
+      rental_vacancy_rate: null,
+      overall_vacancy_rate: null,
+      vacant_for_rent: null,
+      active_listings: null,
+    },
     absorption: {
-      ...emptyCategory('No absorption data yet'),
+      source: 'none',
+      confidence: 'low',
+      last_refresh: now,
       units_per_month: null,
       months_to_stabilize: null,
       direction: null,
-    } as SubmarketScore['absorption'],
+    },
     demand: {
       source,
       confidence: 'low',
@@ -157,15 +173,28 @@ function bootstrapScore(
       population: null,
       pop_growth_1y: null,
       employed: null,
+      labor_force: null,
       emp_growth_1y: null,
       median_income: null,
+      per_capita_income: null,
       median_rent: null,
       renter_share: null,
+      rent_burden_median: null,
+      rent_burden_50_plus_share: null,
+    },
+    character: {
+      source: 'none',
+      confidence: 'low',
+      last_refresh: now,
+      median_home_value: null,
+      median_year_built: null,
+      price_to_rent: null,
+      owner_share: null,
     },
     verdict: {
       score: 0,
       label: 'Not enough data',
-      why: 'Awaiting pipeline and supply ingestion.',
+      why: 'Awaiting pipeline and absorption ingestion.',
     },
     meta: {
       coverage: 0,
@@ -176,34 +205,26 @@ function bootstrapScore(
   return { ...base, ...partial } as SubmarketScore;
 }
 
-function emptyCategory(_label: string) {
-  return {
-    source: 'none',
-    confidence: 'low' as const,
-    last_refresh: new Date().toISOString(),
-    permits_12mo: null,
-    under_construction: null,
-    delivered_12mo: null,
-    delivered_24mo: null,
-    existing_units: null,
-    vacancy_rate: null,
-    active_listings: null,
-  };
-}
-
 function computeCoverage(s: SubmarketScore): number {
-  const fields = [
+  const fields: Array<number | null | undefined> = [
     s.pipeline.permits_12mo,
     s.pipeline.under_construction,
     s.pipeline.delivered_12mo,
     s.supply.existing_units,
-    s.supply.vacancy_rate,
+    s.supply.rental_vacancy_rate,
+    s.supply.overall_vacancy_rate,
     s.absorption.units_per_month,
     s.demand.population,
     s.demand.employed,
     s.demand.median_income,
+    s.demand.per_capita_income,
     s.demand.median_rent,
     s.demand.renter_share,
+    s.demand.rent_burden_median,
+    s.character.median_home_value,
+    s.character.median_year_built,
+    s.character.price_to_rent,
+    s.character.owner_share,
   ];
   const filled = fields.filter((v) => v != null).length;
   return Math.round((filled / fields.length) * 100);
