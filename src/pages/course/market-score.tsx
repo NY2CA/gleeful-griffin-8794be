@@ -179,6 +179,18 @@ export default function MarketScorePage() {
       const cbsa = zipToCbsa(raw);
       console.log(`[MS-ZIP] ZIP="${raw}" → CBSA=${cbsa ?? 'null'}`);
 
+      // Wave 17.15 · surface the ZIP and resolved metro name to the
+      // Submarket Panel rendered below the artifact.
+      setActiveZip(raw);
+      if (cbsa && data) {
+        const matched = data.find(
+          (m) => (m as { cbsa?: string }).cbsa === cbsa
+        ) as { name?: string } | undefined;
+        setActiveMetroName(matched?.name ?? null);
+      } else {
+        setActiveMetroName(null);
+      }
+
       // We own this event — stop the artifact's handler.
       ev.preventDefault();
       ev.stopImmediatePropagation();
