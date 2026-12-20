@@ -54,51 +54,55 @@ export default async function handler(
   try {
     const rows = await fetchAcsForAllZctas();
 
-    for (const row of rows) {
-      try {
-        // 1. Cache the raw payload (so we can re-score without re-fetching)
-        await saveRaw(
-          'census-acs-5yr',
-          ACS_VINTAGE,
-          row.zcta,
-          row
-        );
+    // Wave 17.13 fix4 · parallelize writes with concurrency 25.
+    // Serial Blobs writes hit the 15-min function ceiling. Batched to
+    // ~90s total.
+    const CONCURRENCY = 25;
+    const processRow = async (row: typeof rows[0]): Promise<void> => {
+      const contribution = censusAdapter.scoreContribution(row);
+      if (!contribution.demand) return;
+      const existing = await getScoreByZip(row.zcta);
+      const merged: SubmarketScore = existing
+        ? {
+            ...existing,
+            demand: contribution.demand,
+            as_of: new Date().toISOString(),
+            meta: {
+              ...existing.meta,
+              data_sources: Array.from(
+                new Set([
+                  ...existing.meta.data_sources,
+                  contribution.demand.source,
+                ])
+              ),
+              last_full_refresh: new Date().toISOString(),
+            },
+          }
+        : bootstrapScore(row.zcta, contribution.demand.source, {
+            demand: contribution.demand,
+          });
+      merged.meta.coverage = computeCoverage(merged);
+      // Skip raw cache for first ingestion — saves 50% of writes.
+      // Re-scoring runs can repopulate raw if needed.
+      await saveScore(merged);
+    };
 
-        // 2. Merge into submarket-scores — initial demand-only record
-        const contribution = censusAdapter.scoreContribution(row);
-        if (!contribution.demand) continue;
-
-        const existing = await getScoreByZip(row.zcta);
-        const merged: SubmarketScore = existing
-          ? {
-              ...existing,
-              demand: contribution.demand,
-              as_of: new Date().toISOString(),
-              meta: {
-                ...existing.meta,
-                data_sources: Array.from(
-                  new Set([
-                    ...existing.meta.data_sources,
-                    contribution.demand.source,
-                  ])
-                ),
-                last_full_refresh: new Date().toISOString(),
-              },
-            }
-          : bootstrapScore(row.zcta, contribution.demand.source, {
-              demand: contribution.demand,
-            });
-
-        // Coverage: count non-null fields across all categories
-        merged.meta.coverage = computeCoverage(merged);
-        await saveScore(merged);
-        written += 1;
-      } catch (err) {
-        errors.push(
-          `ZCTA ${row.zcta}: ${err instanceof Error ? err.message : String(err)}`
-        );
-        if (errors.length > 50) break; // don't flood the log
+    for (let i = 0; i < rows.length; i += CONCURRENCY) {
+      const batch = rows.slice(i, i + CONCURRENCY);
+      const results = await Promise.allSettled(batch.map(processRow));
+      for (let j = 0; j < results.length; j++) {
+        const r = results[j];
+        if (r.status === 'fulfilled') {
+          written += 1;
+        } else {
+          errors.push(
+            `ZCTA ${batch[j].zcta}: ${
+              r.reason instanceof Error ? r.reason.message : String(r.reason)
+            }`
+          );
+        }
       }
+      if (errors.length > 100) break;
     }
   } catch (err) {
     errors.push(

@@ -42,12 +42,37 @@ export default function AdminSubmarket() {
   const [ingesting, setIngesting] = useState(false);
   const [ingestResult, setIngestResult] = useState<string | null>(null);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [log, setLog] = useState<Array<{
+    run_id: string;
+    source: string;
+    started_at: string;
+    finished_at: string | null;
+    status: string;
+    records_written: number;
+    errors: string[];
+  }> | null>(null);
 
   useEffect(() => {
     if (!loading && user && !user.isAdmin) {
       location.href = '/dashboard';
     }
   }, [loading, user]);
+
+  const loadLog = async () => {
+    try {
+      const data = await api<{ entries: typeof log }>(
+        '/api/admin/submarket-refresh-log'
+      );
+      setLog(data.entries);
+    } catch (err) {
+      console.error('Failed to load refresh log', err);
+    }
+  };
+
+  useEffect(() => {
+    if (user?.isAdmin) loadLog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
   if (loading || !user) return null;
   if (!user.isAdmin) return null;
@@ -91,6 +116,8 @@ export default function AdminSubmarket() {
       );
     } finally {
       setIngesting(false);
+      // Give the background function a moment to log, then refresh.
+      setTimeout(() => void loadLog(), 2000);
     }
   };
 
@@ -241,6 +268,86 @@ export default function AdminSubmarket() {
                 </tbody>
               </table>
             </div>
+          )}
+        </section>
+
+        <section
+          style={{
+            border: '1px solid #e6dfd0',
+            borderRadius: 12,
+            padding: 20,
+            marginTop: 24,
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+            <h2 style={{ fontSize: 18, marginTop: 0 }}>Recent ingestion runs</h2>
+            <button
+              onClick={loadLog}
+              style={{
+                background: 'transparent',
+                border: '1px solid #e6dfd0',
+                borderRadius: 6,
+                padding: '4px 10px',
+                cursor: 'pointer',
+                fontSize: 13,
+                color: '#4a4a52',
+              }}
+            >
+              Refresh
+            </button>
+          </div>
+          {!log && <div style={{ color: '#4a4a52', fontSize: 14 }}>Loading…</div>}
+          {log && log.length === 0 && (
+            <div style={{ color: '#4a4a52', fontSize: 14 }}>
+              No runs yet. Trigger an ingestion above.
+            </div>
+          )}
+          {log && log.length > 0 && (
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, marginTop: 12 }}>
+              <thead>
+                <tr style={{ borderBottom: '1px solid #e6dfd0' }}>
+                  <th style={{ padding: '6px 8px', textAlign: 'left', color: '#4a4a52', fontWeight: 600 }}>When</th>
+                  <th style={{ padding: '6px 8px', textAlign: 'left', color: '#4a4a52', fontWeight: 600 }}>Source</th>
+                  <th style={{ padding: '6px 8px', textAlign: 'left', color: '#4a4a52', fontWeight: 600 }}>Status</th>
+                  <th style={{ padding: '6px 8px', textAlign: 'right', color: '#4a4a52', fontWeight: 600 }}>Written</th>
+                  <th style={{ padding: '6px 8px', textAlign: 'left', color: '#4a4a52', fontWeight: 600 }}>Errors</th>
+                </tr>
+              </thead>
+              <tbody>
+                {log.map((entry) => (
+                  <tr key={entry.run_id} style={{ borderBottom: '1px solid #f3ede0' }}>
+                    <td style={{ padding: '6px 8px' }}>
+                      {new Date(entry.started_at).toLocaleString()}
+                    </td>
+                    <td style={{ padding: '6px 8px' }}>{entry.source}</td>
+                    <td style={{ padding: '6px 8px' }}>
+                      <span style={{
+                        color:
+                          entry.status === 'success'
+                            ? '#1d7a4a'
+                            : entry.status === 'failed'
+                            ? '#b3261e'
+                            : '#b8945a',
+                        fontWeight: 600,
+                      }}>
+                        {entry.status}
+                      </span>
+                    </td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>
+                      {entry.records_written.toLocaleString()}
+                    </td>
+                    <td style={{ padding: '6px 8px', fontSize: 12, color: '#4a4a52', maxWidth: 400 }}>
+                      {entry.errors.length === 0
+                        ? '—'
+                        : entry.errors.slice(0, 2).join('; ') +
+                          (entry.errors.length > 2
+                            ? ` …+${entry.errors.length - 2} more`
+                            : '')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           )}
         </section>
       </main>
