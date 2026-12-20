@@ -108,20 +108,19 @@ export default function MarketScorePage() {
     return `Licensed to ${label} · ${user.email}`;
   }, [user]);
 
-  // Wave 17.6.18.6 · ZIP code search support (chip-click strategy).
-  // The Market Score artifact uses React synthetic events, so rewriting
-  // input.value from DOM doesn't update the React state the search
-  // handler reads. Instead, we intercept the search BEFORE it runs,
-  // resolve the ZIP to a CBSA, find a matching chip button, and click
-  // THAT — the chip dispatches a React-friendly click that triggers
-  // the artifact's own display function.
+  // Wave 17.6.19 · Universal ZIP → metro via window.__MS_show__.
+  // The artifact now exposes its show(cbsa) on window inside its block
+  // scope (shell patched too). Our hook intercepts the search BEFORE
+  // the artifact's React handlers run, resolves ZIP → CBSA, and calls
+  // window.__MS_show__(cbsa) directly. Covers all 387 scored metros.
+  // Falls back to chip-click if __MS_show__ isn't available (older
+  // shell still loaded in a stale client).
   useEffect(() => {
     if (!data) return;
     if (typeof document === 'undefined') return;
 
-    console.log('[MS-ZIP] hook mounted (chip-click strategy)');
+    console.log('[MS-ZIP] hook mounted (universal strategy)');
 
-    // Guard to prevent infinite loops when we programmatically click chips.
     let suppressNext = false;
 
     const findInput = (): HTMLInputElement | null =>
@@ -136,14 +135,11 @@ export default function MarketScorePage() {
       return list.find((m) => m.cbsa === cbsa) || null;
     };
 
-    const findChip = (cbsa: string, metroName: string | null): HTMLButtonElement | null => {
-      // Prefer data-cb attribute if present on any button.
+    const findChipFallback = (cbsa: string, metroName: string | null): HTMLButtonElement | null => {
       const byData = document.querySelector(
         `button[data-cb="${cbsa}"]`
       ) as HTMLButtonElement | null;
       if (byData) return byData;
-
-      // Fall back: match by text content against the chip labels.
       if (!metroName) return null;
       const firstWord = metroName.split(/[-,]/)[0].trim().toLowerCase();
       const buttons = Array.from(
@@ -152,13 +148,16 @@ export default function MarketScorePage() {
       return (
         buttons.find((b) => {
           const t = (b.textContent || '').trim().toLowerCase();
-          // Chip buttons are short labels — skip header buttons etc.
           if (t.length === 0 || t.length > 40) return false;
-          if (t.includes('score this market')) return false;
-          if (t.includes('market report')) return false;
-          if (t.includes('rankings')) return false;
-          if (t.includes('method')) return false;
-          if (t.includes('back to dashboard')) return false;
+          if (
+            t.includes('score this market') ||
+            t.includes('market report') ||
+            t.includes('rankings') ||
+            t.includes('method') ||
+            t.includes('back to dashboard')
+          ) {
+            return false;
+          }
           return t.startsWith(firstWord) || t.includes(firstWord);
         }) || null
       );
@@ -175,7 +174,7 @@ export default function MarketScorePage() {
       const cbsa = zipToCbsa(raw);
       console.log(`[MS-ZIP] ZIP="${raw}" → CBSA=${cbsa ?? 'null'}`);
 
-      // Block the artifact's search either way — we handle this.
+      // We own this event — stop the artifact's handler.
       ev.preventDefault();
       ev.stopImmediatePropagation();
 
@@ -188,11 +187,47 @@ export default function MarketScorePage() {
       }
 
       const metro = findMetroByCbsa(cbsa);
-      const chip = findChip(cbsa, metro ? metro.name : null);
+      if (!metro) {
+        console.log(`[MS-ZIP] CBSA ${cbsa} not in artifact data`);
+        // eslint-disable-next-line no-alert
+        alert(
+          `ZIP ${raw} resolves to a market not in the scored set yet. Try the main city name.`
+        );
+        return true;
+      }
+
+      // Preferred path: call the artifact's own show() directly.
+      const w = window as unknown as {
+        __MS_show__?: (cb: string) => boolean;
+      };
+      if (typeof w.__MS_show__ === 'function') {
+        console.log(`[MS-ZIP] calling __MS_show__("${cbsa}") for ${metro.name}`);
+        try {
+          const ok = w.__MS_show__(cbsa);
+          if (ok !== false) {
+            // Clear the search input so stale ZIP doesn't linger.
+            suppressNext = true;
+            try {
+              input.value = '';
+              input.dispatchEvent(new Event('input', { bubbles: true }));
+            } catch {
+              /* no-op */
+            }
+            setTimeout(() => {
+              suppressNext = false;
+            }, 500);
+            return true;
+          }
+        } catch (err) {
+          console.error('[MS-ZIP] __MS_show__ threw', err);
+        }
+      }
+
+      // Fallback: chip-click (works for 14 chip metros).
+      const chip = findChipFallback(cbsa, metro.name);
       if (chip) {
-        console.log(`[MS-ZIP] clicking chip for ${metro ? metro.name : cbsa}`);
+        console.log(`[MS-ZIP] fallback: clicking chip for ${metro.name}`);
         suppressNext = true;
-        // Clear input first so the chip's click sees a clean state.
         try {
           input.value = '';
           input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -206,12 +241,10 @@ export default function MarketScorePage() {
         return true;
       }
 
-      // No chip for this metro — tell the student the name.
-      const name = metro ? metro.name : `CBSA ${cbsa}`;
-      console.log(`[MS-ZIP] no chip for ${name}; asking student to type the name`);
+      // Last-ditch: friendly fallback alert.
       // eslint-disable-next-line no-alert
       alert(
-        `ZIP ${raw} is in ${name}. Not in the quick-list chips — type "${metro ? metro.name.split(/[-,]/)[0].trim() : ''}" in the search box, then click Score this market.`
+        `ZIP ${raw} is in ${metro.name}. Type "${metro.name.split(/[-,]/)[0].trim()}" in the search box and try again.`
       );
       return true;
     };
@@ -240,7 +273,6 @@ export default function MarketScorePage() {
     document.addEventListener('click', onClick, true);
     document.addEventListener('submit', onSubmit, true);
 
-    // Placeholder updater
     let attempts = 0;
     const placeholderTimer = setInterval(() => {
       attempts += 1;
