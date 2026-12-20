@@ -453,7 +453,13 @@ export default function DashboardPage() {
           </section>
 
           {/* ─── Market Score · course companion tool (Wave 17.6) ──────── */}
+          {/* Wave 17.9 · Negative top margin pulls the Companion Toolbox 28px
+              closer to the module card grid, without changing other section
+              gaps on the page. The container above uses `grid gap-12` (48px)
+              as its default. */}
+          <div style={{ marginTop: '-28px' }}>
             <MarketScoreBar hasAccess={hasAccess} />
+          </div>
 
             {/* ─── WEEKLY READS · admin-curated, fetched live (Wave 16.1) ── */}
           {/* Sits underneath the curriculum modules per dashboard layout
