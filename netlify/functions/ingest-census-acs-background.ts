@@ -120,6 +120,13 @@ export default async function handler(
 
       out.meta.coverage = computeCoverage(out);
       await saveScore(out);
+
+      // Wave 17.21 · track CBSA→ZIPs for rankings index after save
+      if (out.cbsa) {
+        const existing = cbsaToZips.get(out.cbsa) ?? new Set<string>();
+        existing.add(out.zip);
+        cbsaToZips.set(out.cbsa, existing);
+      }
     };
 
     const cbsaToZips = new Map<string, Set<string>>();
