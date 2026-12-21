@@ -299,7 +299,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
 
           {/* RANKINGS · Wave 17.21 */}
       {rankings?.found && rankings.rankings && rankings.tiers && (
-        <DataCard title="Peer Rankings" live={true}>
+        <DataCard title="Peer Rankings" status="live" source="Peer sets built from ingested Census ACS and submarket score indices">
           <div style={{ fontSize: 12, color: '#6B6B6B', fontStyle: 'italic', marginBottom: 12 }}>
             How this submarket ranks within its metro, state, and nationally.
           </div>
