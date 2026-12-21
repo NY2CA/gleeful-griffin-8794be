@@ -18,13 +18,8 @@ import {
   ACS_VINTAGE_BASELINE,
   type AcsZctaRaw,
 } from './_lib/census-api';
-import {
-  saveScore,
-  getScoreByZip,
-  logRefresh,
-  makeRunId,
-  saveCbsaIndex,
-} from './_lib/submarket-store';
+import { getScoreByZip, logRefresh, makeRunId, saveCbsaIndex, saveNationalTop250, saveScore, saveStateIndex } from './_lib/submarket-store';
+import { zipToStateAbbr, stateAbbrToName } from './_lib/zip-to-state';
 import type {
   SubmarketScore,
   SubmarketPipeline,
@@ -124,12 +119,23 @@ export default async function handler(
       // Wave 17.21 · track CBSA→ZIPs for rankings index after save
       if (out.cbsa) {
         const existing = cbsaToZips.get(out.cbsa) ?? new Set<string>();
+      const stateAbbr = zipToStateAbbr(out.zip || '');
+      if (stateAbbr) {
+        if (!stateToZips.has(stateAbbr)) stateToZips.set(stateAbbr, new Set());
+        stateToZips.get(stateAbbr)?.add(out.zip);
+      }
+      const scoreVal = (out as { verdict?: { score_long?: number } }).verdict?.score_long;
+      if (typeof scoreVal === 'number' && out.zip) {
+        allScored.push({ zip: out.zip, score: scoreVal });
+      }
         existing.add(out.zip);
         cbsaToZips.set(out.cbsa, existing);
       }
     };
 
     const cbsaToZips = new Map<string, Set<string>>();
+  const stateToZips = new Map<string, Set<string>>();
+  const allScored: Array<{zip: string; score: number}> = [];
     for (let i = 0; i < current.length; i += CONCURRENCY) {
       const batch = current.slice(i, i + CONCURRENCY);
       const results = await Promise.allSettled(batch.map(processRow));
@@ -155,7 +161,21 @@ export default async function handler(
         errors.push(`CBSA index ${cbsa}: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-  } catch (err) {
+  }
+
+  // Wave 17.22 · persist state indexes
+  for (const [state, zipSet] of stateToZips.entries()) {
+    await saveStateIndex(state, Array.from(zipSet));
+  }
+  console.log(`[census-acs] saved state indexes for ${stateToZips.size} states`);
+
+  // Wave 17.22 · persist national top 250 by composite score
+  const topN = allScored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 250);
+  await saveNationalTop250(topN);
+  console.log(`[census-acs] saved national top ${topN.length} by score`);
+ catch (err) {
     errors.push(
       `fatal: ${err instanceof Error ? err.message : String(err)}`
     );

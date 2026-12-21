@@ -1,159 +1,171 @@
-/**
- * Submarket rankings · public API (Wave 17.21)
- *
- * GET /api/submarket-rankings?zip=NNNNN
- *
- * For the given ZIP, returns its rank and percentile within its parent
- * metro on each measurable metric. Students see how their candidate
- * submarket stacks against the ~40 other ZIPs in the same MSA.
- */
+// Wave 17.22 · Tiered rankings endpoint
+// Returns metro + state + national (top 250) rankings for one ZIP
+// across the same metrics the panel displays.
 
-import type { Context } from '@netlify/functions';
-import { requireSession } from './_lib/auth';
-import { getScoreByZip, getCbsaIndex } from './_lib/submarket-store';
-import type { SubmarketScore } from './_lib/submarket-types';
+import type { Handler } from '@netlify/functions';
+import { getScoreByZip } from './_lib/submarket-store';
+import { getCbsaIndex } from './_lib/submarket-store';
+import { getStateIndex, getNationalTop250 } from './_lib/submarket-store';
+import { zipToStateAbbr, stateAbbrToName } from './_lib/zip-to-state';
 
-interface MetricSpec {
-  key: string;
-  label: string;
-  higherIsBetter: boolean;
-  extract: (s: SubmarketScore) => number | null;
-}
-
-const METRICS: MetricSpec[] = [
-  { key: 'score', label: 'Submarket score', higherIsBetter: true,
-    extract: (s) => s.verdict?.score || null },
-  { key: 'pop_growth_5y', label: 'Pop growth 5-yr', higherIsBetter: true,
-    extract: (s) => s.demand?.pop_growth_5y },
-  { key: 'pop_growth_2y', label: 'Pop growth 2-yr', higherIsBetter: true,
-    extract: (s) => s.demand?.pop_growth_2y },
-  { key: 'rent_growth_5y', label: 'Rent growth 5-yr', higherIsBetter: true,
-    extract: (s) => s.demand?.rent_growth_5y },
-  { key: 'rent_growth_2y', label: 'Rent growth 2-yr', higherIsBetter: true,
-    extract: (s) => s.demand?.rent_growth_2y },
-  { key: 'income_growth_5y', label: 'Income growth 5-yr', higherIsBetter: true,
-    extract: (s) => s.demand?.income_growth_5y },
-  { key: 'value_growth_5y', label: 'Home value growth 5-yr', higherIsBetter: true,
-    extract: (s) => s.character?.value_growth_5y },
-  { key: 'absorption', label: 'Absorption (units/mo)', higherIsBetter: true,
-    extract: (s) => s.absorption?.units_per_month },
-  { key: 'rental_vacancy', label: 'Rental vacancy (tighter = better)', higherIsBetter: false,
-    extract: (s) => s.supply?.rental_vacancy_rate },
-  { key: 'rent_burden', label: 'Rent burden (lower = better)', higherIsBetter: false,
-    extract: (s) => s.demand?.rent_burden_median },
-  { key: 'price_to_rent', label: 'Price-to-rent', higherIsBetter: false,
-    extract: (s) => s.character?.price_to_rent },
-];
+type Tier = 'metro' | 'state' | 'national';
 
 interface RankRow {
   metric: string;
   label: string;
   value: number | null;
-  rank: number | null;
-  total: number;
-  percentile: number | null;
   higher_is_better: boolean;
+  metro:    { rank: number | null; total: number; percentile: number | null };
+  state:    { rank: number | null; total: number; percentile: number | null };
+  national: { rank: number | null; total: number; percentile: number | null };
 }
 
-export default async function handler(
-  req: Request,
-  _ctx: Context
-): Promise<Response> {
-  try {
-    const session = await requireSession(req);
-    if (!session) return json({ error: 'Unauthorized' }, 401);
-  } catch {
-    return json({ error: 'Unauthorized' }, 401);
+interface TierMeta {
+  scope_label: string;
+  peer_count: number;
+}
+
+interface Resp {
+  zip: string;
+  found: boolean;
+  tiers?: { metro: TierMeta; state: TierMeta; national: TierMeta };
+  rankings?: RankRow[];
+}
+
+const METRICS: Array<{ key: string; label: string; higher: boolean; path: (s: any) => number | null | undefined }> = [
+  { key: 'score',          label: 'Submarket score',        higher: true,  path: s => s?.verdict?.score_long },
+  { key: 'pop_growth_5y',  label: 'Pop growth 5-yr',        higher: true,  path: s => s?.demand?.pop_growth_5y },
+  { key: 'pop_growth_2y',  label: 'Pop growth 2-yr',        higher: true,  path: s => s?.demand?.pop_growth_2y },
+  { key: 'rent_growth_5y', label: 'Rent growth 5-yr',       higher: true,  path: s => s?.demand?.rent_growth_5y },
+  { key: 'rent_growth_2y', label: 'Rent growth 2-yr',       higher: true,  path: s => s?.demand?.rent_growth_2y },
+  { key: 'income_growth_5y', label: 'Income growth 5-yr',   higher: true,  path: s => s?.demand?.income_growth_5y },
+  { key: 'value_growth_5y',  label: 'Home value growth 5-yr', higher: true, path: s => s?.character?.value_growth_5y },
+  { key: 'absorption',     label: 'Absorption (units/mo)',  higher: true,  path: s => s?.absorption?.units_per_month },
+  { key: 'rental_vacancy', label: 'Rental vacancy',         higher: false, path: s => s?.supply?.rental_vacancy_rate },
+  { key: 'rent_burden',    label: 'Rent burden (50%+ share)', higher: false, path: s => s?.demand?.rent_burden_50_plus_share },
+  { key: 'price_to_rent',  label: 'Price-to-rent',          higher: false, path: s => s?.character?.price_to_rent },
+];
+
+function percentile(rank: number, total: number): number {
+  if (!total || rank < 1) return 100;
+  return Math.max(1, Math.min(100, Math.round((rank / total) * 100)));
+}
+
+async function loadScores(zips: string[]): Promise<Array<{ zip: string; score: any }>> {
+  const results = await Promise.all(
+    zips.map(async zip => {
+      const score = await getScoreByZip(zip);
+      return { zip, score };
+    })
+  );
+  return results.filter(r => r.score);
+}
+
+function rankPeer(
+  targetVal: number | null | undefined,
+  peerVals: Array<number | null | undefined>,
+  higher: boolean,
+): { rank: number | null; total: number } {
+  if (targetVal == null || !Number.isFinite(targetVal as number)) {
+    const total = peerVals.filter(v => v != null && Number.isFinite(v as number)).length;
+    return { rank: null, total };
+  }
+  const nums = peerVals.filter(v => v != null && Number.isFinite(v as number)) as number[];
+  const total = nums.length;
+  if (!total) return { rank: null, total: 0 };
+  const better = nums.filter(v => higher ? v > (targetVal as number) : v < (targetVal as number)).length;
+  return { rank: better + 1, total };
+}
+
+export const handler: Handler = async (event) => {
+  const zip = event.queryStringParameters?.zip?.trim();
+  if (!zip) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'zip required' }) };
   }
 
-  const url = new URL(req.url);
-  const zip = (url.searchParams.get('zip') || '').trim();
-  if (!/^\d{5}$/.test(zip)) {
-    return json({ error: 'zip must be 5 digits' }, 400);
+  const targetScore = await getScoreByZip(zip);
+  if (!targetScore) {
+    const resp: Resp = { zip, found: false };
+    return { statusCode: 200, body: JSON.stringify(resp) };
   }
 
-  const target = await getScoreByZip(zip);
-  if (!target) return json({ zip, found: false, peers: [] });
+  const targetCbsa: string = targetScore?.cbsa || '';
+  const targetStateAbbr = zipToStateAbbr(zip);
+  const targetStateName = targetStateAbbr ? stateAbbrToName(targetStateAbbr) : null;
 
-  const targetCbsa = target.cbsa;
-  if (!targetCbsa) {
-    return json({
-      zip,
-      found: true,
-      error: 'ZIP has no CBSA — ranking requires MSA context',
-      peers: [],
-    });
+  // --- METRO peers
+  let metroZips: string[] = [];
+  if (targetCbsa) {
+    metroZips = await getCbsaIndex(targetCbsa);
+    metroZips = metroZips.filter(z => z !== zip);
   }
+  const metroScores = await loadScores(metroZips);
 
-  // Gather peer submarkets from the CBSA index (Wave 17.21 index).
-  // One blob read for the list of peer ZIPs, then parallel fetch each.
-  // ~50 reads total vs 33K before.
-  const peerZips = await getCbsaIndex(targetCbsa);
-  if (peerZips.length === 0) {
-    return json({
-      zip,
-      found: true,
-      cbsa: targetCbsa,
-      metro_name: target.name,
-      peer_count: 0,
-      rankings: [],
-      note: 'CBSA index empty — re-run Census ACS ingestion to build it',
-    });
+  // --- STATE peers
+  let stateZips: string[] = [];
+  if (targetStateAbbr) {
+    stateZips = await getStateIndex(targetStateAbbr);
+    stateZips = stateZips.filter(z => z !== zip);
   }
-  const peers: SubmarketScore[] = [];
-  const peerRecs = await Promise.all(peerZips.map((z) => getScoreByZip(z)));
-  for (const rec of peerRecs) if (rec) peers.push(rec);
+  const stateScores = await loadScores(stateZips);
 
-  const rankings: RankRow[] = METRICS.map((m) => {
-    const vals: Array<{ zip: string; v: number }> = peers
-      .map((p) => ({ zip: p.zip, v: m.extract(p) as number | null }))
-      .filter((x): x is { zip: string; v: number } => x.v != null && Number.isFinite(x.v));
+  // --- NATIONAL top 250
+  const nationalTop = await getNationalTop250();
+  const nationalZips = nationalTop.map(e => e.zip).filter(z => z !== zip);
+  const nationalScores = await loadScores(nationalZips);
+  const inTop250 = nationalTop.some(e => e.zip === zip);
 
-    vals.sort((a, b) => (m.higherIsBetter ? b.v - a.v : a.v - b.v));
-    const total = vals.length;
-    const idx = vals.findIndex((x) => x.zip === zip);
-    const value = m.extract(target);
-    if (idx < 0 || value == null) {
-      return {
-        metric: m.key,
-        label: m.label,
-        value: value,
-        rank: null,
-        total,
-        percentile: null,
-        higher_is_better: m.higherIsBetter,
-      };
-    }
-    const rank = idx + 1;
-    const percentile = total > 1 ? Math.round(((total - rank) / (total - 1)) * 100) : 50;
+  const metroName = targetScore?.meta?.metro_name || targetCbsa || 'this metro';
+
+  const rows: RankRow[] = METRICS.map(({ key, label, higher, path }) => {
+    const targetVal = path(targetScore) ?? null;
+    const mv = metroScores.map(r => path(r.score) as number | null | undefined);
+    const sv = stateScores.map(r => path(r.score) as number | null | undefined);
+    const nv = nationalScores.map(r => path(r.score) as number | null | undefined);
+
+    const metro = rankPeer(targetVal, mv, higher);
+    const state = rankPeer(targetVal, sv, higher);
+    // National: only rank if target is in top 250 or compute against top 250 anyway
+    const nat = rankPeer(targetVal, nv, higher);
+
     return {
-      metric: m.key,
-      label: m.label,
-      value,
-      rank,
-      total,
-      percentile,
-      higher_is_better: m.higherIsBetter,
+      metric: key,
+      label,
+      value: typeof targetVal === 'number' ? targetVal : null,
+      higher_is_better: higher,
+      metro: {
+        rank: metro.rank,
+        total: metro.total + 1,
+        percentile: metro.rank != null ? percentile(metro.rank, metro.total + 1) : null,
+      },
+      state: {
+        rank: state.rank,
+        total: state.total + 1,
+        percentile: state.rank != null ? percentile(state.rank, state.total + 1) : null,
+      },
+      national: inTop250
+        ? {
+            rank: nat.rank,
+            total: Math.min(250, nat.total + 1),
+            percentile: nat.rank != null ? percentile(nat.rank, Math.min(250, nat.total + 1)) : null,
+          }
+        : { rank: null, total: 250, percentile: null },
     };
   });
 
-  return json({
+  const resp: Resp = {
     zip,
     found: true,
-    cbsa: targetCbsa,
-    metro_name: target.name,
-    peer_count: peers.length,
-    rankings,
-  });
-}
-
-function json(body: unknown, status = 200): Response {
-  return new Response(JSON.stringify(body), {
-    status,
-    headers: { 'content-type': 'application/json' },
-  });
-}
-
-export const config = {
-  path: '/api/submarket-rankings',
+    tiers: {
+      metro:    { scope_label: metroName, peer_count: metroScores.length + 1 },
+      state:    { scope_label: targetStateName || 'this state', peer_count: stateScores.length + 1 },
+      national: { scope_label: 'Top 250 US submarkets', peer_count: inTop250 ? Math.min(250, nationalScores.length + 1) : 250 },
+    },
+    rankings: rows,
+  };
+  return {
+    statusCode: 200,
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
+    body: JSON.stringify(resp),
+  };
 };

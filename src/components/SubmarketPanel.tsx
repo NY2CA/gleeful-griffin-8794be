@@ -60,17 +60,19 @@ interface Character extends SourcedMetric {
 interface RankingsData {
   zip: string;
   found: boolean;
-  cbsa?: string;
-  metro_name?: string;
-  peer_count?: number;
+  tiers?: {
+    metro:    { scope_label: string; peer_count: number };
+    state:    { scope_label: string; peer_count: number };
+    national: { scope_label: string; peer_count: number };
+  };
   rankings?: Array<{
     metric: string;
     label: string;
     value: number | null;
-    rank: number | null;
-    total: number;
-    percentile: number | null;
     higher_is_better: boolean;
+    metro:    { rank: number | null; total: number; percentile: number | null };
+    state:    { rank: number | null; total: number; percentile: number | null };
+    national: { rank: number | null; total: number; percentile: number | null };
   }>;
 }
 
@@ -296,7 +298,81 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           )}
 
           {/* RANKINGS · Wave 17.21 */}
-          {rankings?.found && rankings.rankings && (rankings.peer_count ?? 0) > 1 && (
+      {rankings?.found && rankings.rankings && rankings.tiers && (
+        <DataCard title="Peer Rankings" live={true}>
+          <div style={{ fontSize: 12, color: '#6B6B6B', fontStyle: 'italic', marginBottom: 12 }}>
+            How this submarket ranks within its metro, state, and nationally.
+          </div>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+            <thead>
+              <tr style={{ background: '#0F2544', color: '#F5EFE4' }}>
+                <th style={{ padding: '8px 10px', textAlign: 'left', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' }}>Metric</th>
+                <th style={{ padding: '8px 10px', textAlign: 'right', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase' }}>Value</th>
+                <th style={{ padding: '8px 10px', textAlign: 'center', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', borderLeft: '1px solid rgba(201,167,106,0.3)' }}>
+                  In Metro
+                  <div style={{ fontSize: 9, color: '#C9A76A', fontStyle: 'italic', textTransform: 'none', letterSpacing: 0.5, marginTop: 2 }}>
+                    {rankings.tiers.metro.scope_label} · {rankings.tiers.metro.peer_count} ZIPs
+                  </div>
+                </th>
+                <th style={{ padding: '8px 10px', textAlign: 'center', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', borderLeft: '1px solid rgba(201,167,106,0.3)' }}>
+                  In {rankings.tiers.state.scope_label}
+                  <div style={{ fontSize: 9, color: '#C9A76A', fontStyle: 'italic', textTransform: 'none', letterSpacing: 0.5, marginTop: 2 }}>
+                    {rankings.tiers.state.peer_count.toLocaleString()} ZIPs
+                  </div>
+                </th>
+                <th style={{ padding: '8px 10px', textAlign: 'center', fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', borderLeft: '1px solid rgba(201,167,106,0.3)' }}>
+                  Nationally
+                  <div style={{ fontSize: 9, color: '#C9A76A', fontStyle: 'italic', textTransform: 'none', letterSpacing: 0.5, marginTop: 2 }}>
+                    Top 250 US submarkets
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rankings.rankings.map((row, i) => {
+                const fmtVal = (v: number | null) => {
+                  if (v == null) return '—';
+                  if (Math.abs(v) < 1 && v !== 0) return (v * 100).toFixed(1) + '%';
+                  if (Math.abs(v) < 100) return v.toFixed(1);
+                  return v.toLocaleString(undefined, { maximumFractionDigits: 0 });
+                };
+                const pctlColor = (p: number | null) => {
+                  if (p == null) return '#AAA';
+                  if (p <= 10) return '#1F7A4D';
+                  if (p <= 25) return '#B8863A';
+                  return '#6B6B6B';
+                };
+                const pctlLabel = (p: number | null) => p == null ? '— Not in top 250' : `Top ${p}%`;
+                const tierCell = (tier: { rank: number | null; total: number; percentile: number | null }) => (
+                  <td style={{ padding: '8px 10px', textAlign: 'center', borderLeft: '1px solid #E3DBC8', fontVariantNumeric: 'tabular-nums' }}>
+                    {tier.rank != null ? (
+                      <>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: '#1A1A1A' }}>#{tier.rank.toLocaleString()} <span style={{ fontSize: 11, color: '#6B6B6B', fontWeight: 400 }}>of {tier.total.toLocaleString()}</span></div>
+                        <div style={{ fontSize: 10, color: pctlColor(tier.percentile), fontWeight: tier.percentile != null && tier.percentile <= 10 ? 700 : 500, marginTop: 2 }}>{pctlLabel(tier.percentile)}</div>
+                      </>
+                    ) : (
+                      <div style={{ fontSize: 10, color: '#AAA', fontStyle: 'italic' }}>— Not in top 250</div>
+                    )}
+                  </td>
+                );
+                return (
+                  <tr key={row.metric} style={{ background: i % 2 ? 'rgba(201,167,106,0.06)' : undefined, borderBottom: '1px solid #E3DBC8' }}>
+                    <td style={{ padding: '8px 10px' }}>{row.label}</td>
+                    <td style={{ padding: '8px 10px', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{fmtVal(row.value)}</td>
+                    {tierCell(row.metro)}
+                    {tierCell(row.state)}
+                    {tierCell(row.national)}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div style={{ marginTop: 12, fontSize: 11, color: '#6B6B6B', fontStyle: 'italic' }}>
+            Three lenses: Metro = local dominance. State = standing across your state. National = among the top 250 US submarkets by composite score. "Not in top 250" is itself a signal.
+          </div>
+        </DataCard>
+      )}
+ > 1 && (
             <DataCard
               title={`Ranked vs ${(rankings.peer_count ?? 1) - 1} peer submarkets`}
               status="live"
@@ -349,7 +425,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           )}
 
           {/* RANKINGS · Wave 17.21 */}
-          {rankings?.found && rankings.rankings && (rankings.peer_count ?? 0) > 1 && (
+> 1 && (
             <DataCard
               title={`Ranked vs ${(rankings.peer_count ?? 1) - 1} peer submarkets`}
               status="live"

@@ -119,3 +119,28 @@ export async function saveCbsaIndex(cbsa: string, zips: string[]): Promise<void>
   await cbsaIndexStore().setJSON(cbsa, zips);
 }
 
+// Wave 17.22 · tiered rankings stores
+export const stateIndexStore = () => getStore({ name: 'submarket-state-index', consistency: 'strong' });
+export const nationalTop250Store = () => getStore({ name: 'submarket-national-top250', consistency: 'strong' });
+
+export async function getStateIndex(state: string): Promise<string[]> {
+  try {
+    const raw = await stateIndexStore().get(state);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+export async function saveStateIndex(state: string, zips: string[]): Promise<void> {
+  await stateIndexStore().set(state, JSON.stringify(zips));
+}
+
+export async function getNationalTop250(): Promise<Array<{zip: string; score: number}>> {
+  try {
+    const raw = await nationalTop250Store().get('top');
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+export async function saveNationalTop250(list: Array<{zip: string; score: number}>): Promise<void> {
+  await nationalTop250Store().set('top', JSON.stringify(list));
+}
