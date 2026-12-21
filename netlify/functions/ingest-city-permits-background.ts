@@ -19,6 +19,10 @@ import {
   AUSTIN_SOURCE,
 } from './_lib/city-permits-austin';
 import {
+  fetchDallasPermitsByZip,
+  DALLAS_SOURCE,
+} from './_lib/city-permits-dallas';
+import {
   saveScore,
   getScoreByZip,
   logRefresh,
@@ -60,7 +64,19 @@ async function fetchAllCities(): Promise<CityFetchResult[]> {
     );
   }
 
-  // Dallas, Miami, Charlotte, Phoenix adapters add here in follow-up waves
+  try {
+    const dallas = await fetchDallasPermitsByZip();
+    out.push({
+      byZip: dallas,
+      source: DALLAS_SOURCE,
+      cityName: 'Dallas, TX',
+    });
+  } catch (err) {
+    console.error('[dallas] permit fetch failed', err);
+    // Non-fatal — Austin stays if Dallas errors
+  }
+
+  // Miami, Charlotte, Phoenix adapters add here in follow-up waves
 
   return out;
 }
