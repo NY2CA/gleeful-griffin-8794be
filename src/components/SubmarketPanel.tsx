@@ -296,7 +296,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           )}
 
           {/* RANKINGS · Wave 17.21 */}
-          {rankings?.found && rankings.rankings && rankings.peer_count && rankings.peer_count > 1 && (
+          {rankings?.found && rankings.rankings && (rankings.peer_count ?? 0) > 1 && (
             <DataCard
               title={`Ranked vs ${rankings.peer_count - 1} peer submarkets`}
               status="live"
@@ -349,7 +349,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           )}
 
           {/* RANKINGS · Wave 17.21 */}
-          {rankings?.found && rankings.rankings && rankings.peer_count && rankings.peer_count > 1 && (
+          {rankings?.found && rankings.rankings && (rankings.peer_count ?? 0) > 1 && (
             <DataCard
               title={`Ranked vs ${rankings.peer_count - 1} peer submarkets`}
               status="live"
