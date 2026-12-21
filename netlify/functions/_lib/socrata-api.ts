@@ -35,7 +35,11 @@ export async function querySocrata<T = Record<string, unknown>>(
   while (true) {
     params.set('$offset', String(offset));
     const url = `https://${opts.host}/resource/${opts.dataset}.json?${params.toString()}`;
-    const res = await fetch(url);
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 10_000);
+    const res = await fetch(url, { signal: controller.signal }).finally(() =>
+      clearTimeout(timeoutId)
+    );
     if (!res.ok) {
       const body = await res.text().catch(() => '');
       throw new Error(
