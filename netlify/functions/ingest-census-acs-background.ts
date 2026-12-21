@@ -34,6 +34,7 @@ import type {
   Confidence,
 } from './_lib/submarket-types';
 import { requireSession, isAdminEmail } from './_lib/auth';
+import { zipToCbsa } from '../../src/data/zip-to-cbsa';
 
 export default async function handler(
   req: Request,
@@ -107,6 +108,9 @@ export default async function handler(
             },
           }
         : bootstrapScore(row.zcta, merged);
+
+      // Wave 17.18 · ensure cbsa is set so BPS allocation can find it
+      out.cbsa = out.cbsa || zipToCbsa(row.zcta) || '';
 
       out.meta.coverage = computeCoverage(out);
       await saveScore(out);

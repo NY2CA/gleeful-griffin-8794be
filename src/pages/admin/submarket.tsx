@@ -127,6 +127,26 @@ export default function AdminSubmarket() {
     }
   };
 
+  const ingestBps = async () => {
+    if (!confirm('Run Census BPS permit ingestion for all CBSAs? Runs in background ~2-3 minutes.'))
+      return;
+    setIngesting(true);
+    setIngestResult(null);
+    try {
+      await api(`/api/ingest-bps-permits-background`, { method: 'GET' });
+      setIngestResult(
+        `BPS permit ingestion started in background. Check back in ~3 minutes and spot-check a ZIP.`
+      );
+    } catch (err) {
+      setIngestResult(
+        err instanceof Error ? err.message : 'BPS ingestion failed'
+      );
+    } finally {
+      setIngesting(false);
+      setTimeout(() => void loadLog(), 2000);
+    }
+  };
+
   const ingest = async () => {
     if (!confirm('Run Census ACS ingestion for every ZCTA? Runs in background for ~2-5 minutes.'))
       return;
@@ -180,21 +200,38 @@ export default function AdminSubmarket() {
             Pulls ACS 5-year values for ~33,000 ZCTAs in one request,
             caches each raw payload, and merges into submarket-scores.
           </p>
-          <button
-            onClick={ingest}
-            disabled={ingesting}
-            style={{
-              background: '#0f1e3d',
-              color: 'white',
-              border: 0,
-              borderRadius: 8,
-              padding: '12px 18px',
-              cursor: ingesting ? 'wait' : 'pointer',
-              fontWeight: 600,
-            }}
-          >
-            {ingesting ? 'Ingesting…' : 'Run Census ACS ingestion'}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button
+              onClick={ingest}
+              disabled={ingesting}
+              style={{
+                background: '#0f1e3d',
+                color: 'white',
+                border: 0,
+                borderRadius: 8,
+                padding: '12px 18px',
+                cursor: ingesting ? 'wait' : 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              {ingesting ? 'Ingesting…' : 'Run Census ACS ingestion'}
+            </button>
+            <button
+              onClick={ingestBps}
+              disabled={ingesting}
+              style={{
+                background: '#b8945a',
+                color: 'white',
+                border: 0,
+                borderRadius: 8,
+                padding: '12px 18px',
+                cursor: ingesting ? 'wait' : 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              {ingesting ? 'Ingesting…' : 'Run BPS permit ingestion'}
+            </button>
+          </div>
           {ingestResult && (
             <div
               style={{
