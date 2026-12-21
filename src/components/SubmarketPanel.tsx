@@ -196,9 +196,26 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           ) : null}
 
           {/* ABSORPTION */}
-          <DataCard title="Absorption" status="in-progress" source="Yardi Matrix + vacancy-trend inference" shipsIn="Wave 17.19">
-            <p style={placeholderText}>Units leased per month (trailing 12-month average), months to stabilize at current pace, and direction.</p>
-          </DataCard>
+          {(record as any).absorption?.units_per_month != null ? (
+            <DataCard
+              title="Absorption"
+              status="live"
+              source={(record as any).absorption.source}
+              confidence={(record as any).absorption.confidence}
+              lastRefresh={(record as any).absorption.last_refresh}
+              note="Absorption computed from occupied-unit change across Census ACS vintages. Direction compares 2-yr pace to 5-yr pace. Not a professional lease-up velocity — that would require Yardi Matrix (paid)."
+            >
+              <MetricGrid rows={[
+                ['Units absorbed per month', (record as any).absorption.units_per_month.toLocaleString(), 'Net change in occupied units'],
+                ['Months to stabilize', (record as any).absorption.months_to_stabilize != null ? `${(record as any).absorption.months_to_stabilize}` : 'n/a', 'At current absorption pace'],
+                ['Direction', (record as any).absorption.direction ?? 'n/a', '2-yr pace vs 5-yr pace'],
+              ]} />
+            </DataCard>
+          ) : (
+            <DataCard title="Absorption" status="in-progress" source="Census ACS occupied-unit delta" shipsIn="Next ingestion">
+              <p style={placeholderText}>Re-run Census ACS ingestion to populate absorption metrics.</p>
+            </DataCard>
+          )}
 
           {/* CONCESSIONS */}
           <DataCard title="Concessions" status="in-progress" source="Scraped from Apartments.com + Zumper listings" shipsIn="Wave 17.19">

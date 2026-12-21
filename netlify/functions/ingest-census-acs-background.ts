@@ -30,6 +30,7 @@ import type {
   SubmarketSupply,
   SubmarketDemand,
   SubmarketCharacter,
+  SubmarketAbsorption,
   RefreshLogEntry,
   Confidence,
 } from './_lib/submarket-types';
@@ -88,6 +89,7 @@ export default async function handler(
             demand: merged.demand,
             supply: merged.supply,
             character: merged.character,
+            absorption: merged.absorption,
             pipeline: {
               ...existing.pipeline,
               delivered_12mo: merged.pipeline.delivered_12mo,
@@ -167,6 +169,7 @@ interface Contribution {
   supply: SubmarketSupply;
   character: SubmarketCharacter;
   pipeline: SubmarketPipeline;
+  absorption: SubmarketAbsorption;
 }
 
 function mergeIntoScore(
@@ -306,6 +309,69 @@ function mergeIntoScore(
       delivered_60mo: unitsDelta60,
       delivered_60mo_pct: unitsDelta60Pct,
     },
+    absorption: absorption(v, b, r, popConfidence, now),
+  };
+}
+
+/**
+ * Wave 17.19 · Absorption from occupied-unit delta
+ *
+ * Absorption = net change in OCCUPIED units per month over a period.
+ * We compute:
+ *   • 2-year units/month: Δ(occupied 2023 vs 2021) / 24
+ *   • 5-year units/month: Δ(occupied 2023 vs 2018) / 60
+ *   • Direction: compare 2-yr pace vs 5-yr pace
+ *     - 2-yr > 5-yr × 1.15 → accelerating
+ *     - 2-yr < 5-yr × 0.85 → decelerating
+ *     - else                → steady
+ *   • Months to stabilize = vacant_for_rent / monthly_absorption
+ *     (assumes current pace holds; honest proxy, not a forecast)
+ */
+function absorption(
+  curr: Record<string, number | null>,
+  baseline: Record<string, number | null> | null,
+  recent: Record<string, number | null> | null,
+  confidence: 'high' | 'medium' | 'low',
+  now: string
+) {
+  const occupiedNow = curr.occupied_units;
+  const occupied2y = recent?.occupied_units ?? null;
+  const occupied5y = baseline?.occupied_units ?? null;
+
+  const unitsPer2y =
+    occupiedNow != null && occupied2y != null
+      ? (occupiedNow - occupied2y) / 24
+      : null;
+  const unitsPer5y =
+    occupiedNow != null && occupied5y != null
+      ? (occupiedNow - occupied5y) / 60
+      : null;
+
+  const perMonth = unitsPer2y ?? unitsPer5y;
+
+  let direction: 'accelerating' | 'steady' | 'decelerating' | null = null;
+  if (unitsPer2y != null && unitsPer5y != null && unitsPer5y !== 0) {
+    const ratio = unitsPer2y / Math.abs(unitsPer5y);
+    if (ratio > 1.15) direction = 'accelerating';
+    else if (ratio < 0.85) direction = 'decelerating';
+    else direction = 'steady';
+  }
+
+  const monthsToStabilize =
+    curr.vacant_for_rent != null && perMonth != null && perMonth > 0
+      ? curr.vacant_for_rent / perMonth
+      : null;
+
+  return {
+    source:
+      'Census ACS 5-year multi-vintage · occupied-unit delta per month',
+    confidence,
+    last_refresh: now,
+    units_per_month:
+      perMonth != null ? Math.round(perMonth) : null,
+    months_to_stabilize:
+      monthsToStabilize != null ? Math.round(monthsToStabilize * 10) / 10 : null,
+    direction,
   };
 }
 
@@ -321,7 +387,7 @@ function bootstrapScore(
     as_of: now,
     pipeline: partial.pipeline,
     supply: partial.supply,
-    absorption: {
+    absorption: partial.absorption ?? {
       source: 'none',
       confidence: 'low',
       last_refresh: now,
