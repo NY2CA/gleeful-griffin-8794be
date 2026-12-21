@@ -161,7 +161,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
                 ['New housing units (5-yr total)', num(record.pipeline!.delivered_60mo),
                   record.pipeline!.delivered_60mo_pct != null ? `${(record.pipeline!.delivered_60mo_pct * 100).toFixed(1)}% of 2018 base` : null],
                 ['New housing units (annual avg)', num(record.pipeline!.delivered_12mo), 'Averaged across the 5-yr window'],
-                ['Multifamily permits (trailing 12mo)', 'in progress · 17.18', null],
+                ['Multifamily permits (trailing 12mo)', record.pipeline!.permits_12mo != null ? record.pipeline!.permits_12mo.toLocaleString() : 'not yet sourced for this metro', record.pipeline!.permits_12mo != null ? 'City of Austin · last 12mo' : null],
                 ['Units proposed on those permits', record.pipeline!.under_construction != null ? record.pipeline!.under_construction.toLocaleString() : 'n/a', 'Total unit count across the permits'],
               ]} />
             </DataCard>
