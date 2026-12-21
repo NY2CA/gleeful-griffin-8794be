@@ -128,6 +128,11 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
         if (err instanceof ApiError && err.status === 401) setError('Sign in to view submarket data.');
         else setError(err instanceof Error ? err.message : 'Unable to load submarket');
       })
+
+    fetch(`/api/submarket-rankings?zip=${encodeURIComponent(zip)}`, { credentials: 'include' })
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then((data: RankingsData) => { setRankings(data); })
+      .catch(() => { setRankings(null); });
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [zip]);
