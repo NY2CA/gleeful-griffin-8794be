@@ -62,6 +62,11 @@ interface SubmarketRecord {
   cbsa: string;
   name: string;
   as_of: string;
+  verdict?: {
+    score: number;
+    label: string;
+    why: string;
+  };
   pipeline?: Pipeline;
   demand: Demand;
   supply?: Supply;
@@ -121,6 +126,50 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
         {metroName && (
           <div style={{ fontSize: 13, color: 'rgba(243,237,224,0.65)' }}>
             Part of {metroName} · ZIP {zip}
+          </div>
+        )}
+        {record?.verdict && record.verdict.score > 0 && (
+          <div
+            style={{
+              marginTop: 16,
+              paddingTop: 16,
+              borderTop: '1px solid rgba(243,237,224,0.15)',
+              display: 'flex',
+              gap: 20,
+              alignItems: 'center',
+              flexWrap: 'wrap',
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#b8945a', fontWeight: 600 }}>
+                Submarket score
+              </div>
+              <div style={{
+                fontFamily: '"Libre Caslon Text", Georgia, serif',
+                fontSize: 48,
+                color: '#f3ede0',
+                fontVariantNumeric: 'tabular-nums lining-nums',
+                lineHeight: 1,
+              }}>
+                {record.verdict.score}<span style={{ fontSize: 20, color: 'rgba(243,237,224,0.6)' }}>/100</span>
+              </div>
+            </div>
+            <div style={{ flex: 1, minWidth: 240 }}>
+              <div style={{ fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#b8945a', fontWeight: 600 }}>
+                Verdict
+              </div>
+              <div style={{
+                fontFamily: '"Libre Caslon Text", Georgia, serif',
+                fontSize: 22,
+                color: '#f3ede0',
+                margin: '2px 0 4px',
+              }}>
+                {record.verdict.label}
+              </div>
+              <div style={{ fontSize: 13, color: 'rgba(243,237,224,0.75)', lineHeight: 1.5 }}>
+                {record.verdict.why}
+              </div>
+            </div>
           </div>
         )}
       </div>

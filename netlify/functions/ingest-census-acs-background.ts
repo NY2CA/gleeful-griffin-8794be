@@ -72,6 +72,8 @@ export default async function handler(
       const prior5y = baselineIdx.get(row.zcta) ?? null;
       const prior2y = recentIdx.get(row.zcta) ?? null;
       const merged = mergeIntoScore(row, prior5y, prior2y);
+      // Wave 17.20 · compute verdict from all merged categories
+      const verdict = computeVerdict(merged);
 
       const existing = await getScoreByZip(row.zcta);
       const sources = Array.from(
@@ -108,6 +110,7 @@ export default async function handler(
               recent_vintage: ACS_VINTAGE_RECENT,
               current_vintage: ACS_VINTAGE_CURRENT,
             },
+            verdict,
           }
         : bootstrapScore(row.zcta, merged);
 
@@ -170,6 +173,10 @@ interface Contribution {
   character: SubmarketCharacter;
   pipeline: SubmarketPipeline;
   absorption: SubmarketAbsorption;
+}
+
+interface ContribWithVerdict extends Contribution {
+  verdict?: { score: number; label: string; why: string };
 }
 
 function mergeIntoScore(
@@ -375,6 +382,152 @@ function absorption(
   };
 }
 
+/**
+ * Wave 17.20 · Submarket score + verdict
+ *
+ * Scales each component to 0-100 then takes a weighted average.
+ * Missing components: their weight is redistributed over available ones
+ * (the honest approach — don't penalize data gaps).
+ */
+function computeVerdict(contribution: Contribution): {
+  score: number;
+  label: string;
+  why: string;
+} {
+  const d = contribution.demand;
+  const sup = contribution.supply;
+  const ch = contribution.character;
+  const ab = contribution.absorption;
+  const p = contribution.pipeline;
+
+  // --- Long-term components (0-100) ---
+  const comps_lt: Array<{ val: number | null; weight: number; label: string }> = [
+    { val: score5yGrowth(d.pop_growth_5y, 0.005, 0.03), weight: 15, label: 'Pop growth' },
+    { val: score5yGrowth(d.emp_growth_5y, 0.005, 0.04), weight: 10, label: 'Jobs growth' },
+    { val: score5yGrowth(d.income_growth_5y, 0.02, 0.07), weight: 15, label: 'Income growth' },
+    { val: score5yGrowth(d.rent_growth_5y, 0.02, 0.08), weight: 15, label: 'Rent growth' },
+    { val: score5yGrowth(ch.value_growth_5y, 0.02, 0.09), weight: 15, label: 'Value growth' },
+    { val: scoreRenterShare(d.renter_share), weight: 10, label: 'Renter share' },
+    { val: scoreAffordability(d.rent_burden_median), weight: 10, label: 'Affordability' },
+    { val: scoreSupplyTight(sup.rental_vacancy_rate), weight: 10, label: 'Supply tight' },
+  ];
+
+  // --- Buy signal components (0-100) ---
+  const comps_buy: Array<{ val: number | null; weight: number; label: string }> = [
+    { val: scoreDirection(ab.direction), weight: 30, label: 'Absorption dir' },
+    { val: scoreVacancyNow(sup.rental_vacancy_rate), weight: 25, label: 'Vacancy' },
+    { val: scoreRecentGrowth(d.rent_growth_2y, 0.02, 0.12), weight: 20, label: 'Rent growth (2y)' },
+    { val: scorePipelinePressure(p.permits_12mo, sup.existing_units), weight: 15, label: 'Pipeline pressure' },
+    { val: scoreMonthsToStable(ab.months_to_stabilize), weight: 10, label: 'Months to stabilize' },
+  ];
+
+  const lt = weightedAvg(comps_lt);
+  const buy = weightedAvg(comps_buy);
+
+  // --- Verdict label (matches MSA verdict grid) ---
+  const score = Math.round((lt + buy) / 2);
+
+  let label: string;
+  let why: string;
+  if (lt >= 68 && buy >= 60) {
+    label = 'Diamond submarket';
+    why = `Durable fundamentals (${Math.round(lt)}/100) with strong near-term tailwinds (${Math.round(buy)}/100).`;
+  } else if (lt >= 68 && buy >= 45) {
+    label = 'Growth submarket';
+    why = `Strong long-term (${Math.round(lt)}/100), decent timing (${Math.round(buy)}/100).`;
+  } else if (lt >= 68) {
+    label = 'Wait-and-watch';
+    why = `Long-term is strong (${Math.round(lt)}/100) but near-term signals (${Math.round(buy)}/100) are cooling.`;
+  } else if (lt >= 50 && buy >= 60) {
+    label = 'Timing play';
+    why = `Mid-tier fundamentals (${Math.round(lt)}/100) but hot right now (${Math.round(buy)}/100).`;
+  } else if (lt >= 50 && buy >= 45) {
+    label = 'Flat market';
+    why = `Average on both long-term (${Math.round(lt)}/100) and near-term (${Math.round(buy)}/100).`;
+  } else if (lt >= 50) {
+    label = 'Oversupplied: wait';
+    why = `Fundamentals OK (${Math.round(lt)}/100) but near-term is soft (${Math.round(buy)}/100).`;
+  } else if (buy >= 60) {
+    label = 'Short-term trade';
+    why = `Weak long-term (${Math.round(lt)}/100) but hot right now (${Math.round(buy)}/100). Exit strategy matters.`;
+  } else if (buy >= 45) {
+    label = 'Soft market';
+    why = `Below-average on both scores. Pass unless there's a specific thesis.`;
+  } else {
+    label = 'Trap';
+    why = `Weak long-term (${Math.round(lt)}/100) AND weak near-term (${Math.round(buy)}/100).`;
+  }
+
+  return { score, label, why };
+}
+
+// --- Scoring helpers (each returns 0-100 or null) ---
+
+function score5yGrowth(cagr: number | null, zero: number, hundred: number): number | null {
+  if (cagr == null) return null;
+  const pct = (cagr - zero) / (hundred - zero);
+  return Math.max(0, Math.min(100, pct * 100));
+}
+
+function scoreRecentGrowth(cagr: number | null, zero: number, hundred: number): number | null {
+  return score5yGrowth(cagr, zero, hundred);
+}
+
+function scoreRenterShare(share: number | null): number | null {
+  if (share == null) return null;
+  // higher renter share = better for MF (0.30 → 0, 0.75+ → 100)
+  return Math.max(0, Math.min(100, ((share - 0.30) / 0.45) * 100));
+}
+
+function scoreAffordability(burden: number | null): number | null {
+  if (burden == null) return null;
+  // lower burden = better (15% → 100, 40%+ → 0)
+  return Math.max(0, Math.min(100, ((40 - burden) / 25) * 100));
+}
+
+function scoreSupplyTight(vacancy: number | null): number | null {
+  if (vacancy == null) return null;
+  // lower vacancy = tighter = better (10%+ → 0, 2% → 100)
+  return Math.max(0, Math.min(100, ((0.10 - vacancy) / 0.08) * 100));
+}
+
+function scoreVacancyNow(vacancy: number | null): number | null {
+  return scoreSupplyTight(vacancy);
+}
+
+function scoreDirection(dir: 'accelerating' | 'steady' | 'decelerating' | null): number | null {
+  if (dir == null) return null;
+  if (dir === 'accelerating') return 85;
+  if (dir === 'steady') return 55;
+  return 25;
+}
+
+function scorePipelinePressure(permits: number | null, existing: number | null): number | null {
+  if (permits == null || existing == null || existing <= 0) return null;
+  // permits as % of existing — lower is better (less supply pressure)
+  const pct = permits / existing;
+  if (pct < 0.005) return 85;
+  if (pct < 0.015) return 65;
+  if (pct < 0.03) return 45;
+  return 25;
+}
+
+function scoreMonthsToStable(months: number | null): number | null {
+  if (months == null) return null;
+  // < 6 months = tight (100), > 24 = soft (0)
+  return Math.max(0, Math.min(100, ((24 - months) / 18) * 100));
+}
+
+function weightedAvg(
+  comps: Array<{ val: number | null; weight: number; label: string }>
+): number {
+  const avail = comps.filter((c) => c.val != null);
+  if (avail.length === 0) return 0;
+  const totalW = avail.reduce((s, c) => s + c.weight, 0);
+  const sum = avail.reduce((s, c) => s + (c.val as number) * c.weight, 0);
+  return sum / totalW;
+}
+
 function bootstrapScore(
   zip: string,
   partial: Contribution
@@ -397,7 +550,7 @@ function bootstrapScore(
     },
     demand: partial.demand,
     character: partial.character,
-    verdict: {
+    verdict: partial.verdict ?? {
       score: 0,
       label: 'Preliminary',
       why: 'Historical growth populated; absorption + permits pending.',
