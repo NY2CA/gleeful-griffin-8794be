@@ -158,11 +158,11 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
             <DataCard title="Pipeline" status="live" source={record.pipeline!.source} confidence={record.pipeline!.confidence} lastRefresh={record.pipeline!.last_refresh}
               note="Delivered units derived from Census ACS 5-yr vintage comparison. Forward-looking permits + under-construction counts add in Wave 17.18.">
               <MetricGrid rows={[
-                ['Delivered (5-yr total)', num(record.pipeline!.delivered_60mo),
+                ['New housing units (5-yr total)', num(record.pipeline!.delivered_60mo),
                   record.pipeline!.delivered_60mo_pct != null ? `${(record.pipeline!.delivered_60mo_pct * 100).toFixed(1)}% of 2018 base` : null],
-                ['Delivered (annual avg)', num(record.pipeline!.delivered_12mo), 'Averaged across the 5-yr window'],
-                ['Permits (trailing 12mo)', 'in progress · 17.18', null],
-                ['Under construction', 'in progress · 17.19', null],
+                ['New housing units (annual avg)', num(record.pipeline!.delivered_12mo), 'Averaged across the 5-yr window'],
+                ['Multifamily permits (trailing 12mo)', 'in progress · 17.18', null],
+                ['Multifamily under construction', 'in progress · 17.19', null],
               ]} />
             </DataCard>
           ) : null}
