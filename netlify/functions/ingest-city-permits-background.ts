@@ -80,9 +80,10 @@ async function fetchAllCities(): Promise<CityFetchResult[]> {
     });
   } catch (err) {
     console.error('[dallas] permit fetch failed', err);
-    throw new Error(
-      `Dallas permit fetch failed: ${err instanceof Error ? err.message : String(err)}`
-    );
+    // Non-fatal: skip Dallas, let other cities run.
+    // Dallas's error will show up in the collected cityErrors below.
+    (globalThis as any).__dallasError =
+      err instanceof Error ? err.message.slice(0, 200) : String(err);
   }
 
   const tryCity = async (
@@ -115,6 +116,10 @@ async function fetchAllCities(): Promise<CityFetchResult[]> {
   ];
 
   const cityErrors: string[] = [];
+  if ((globalThis as any).__dallasError) {
+    cityErrors.push(`Dallas: ${(globalThis as any).__dallasError}`);
+    delete (globalThis as any).__dallasError;
+  }
   for (const attempt of cityAttempts) {
     try {
       const byZip = await attempt.fn();
