@@ -152,6 +152,17 @@ export default async function handler(
   const errors: string[] = [];
   let written = 0;
 
+  // Write initial "running" log entry so we can see the function started
+  await logRefresh({
+    run_id: runId,
+    source: 'city-permits',
+    started_at: startedAt,
+    finished_at: null,
+    status: 'partial',
+    records_written: 0,
+    errors: ['[running — will update on completion]'],
+  });
+
   try {
     const results = await fetchAllCities();
     if (results.length === 0) {
