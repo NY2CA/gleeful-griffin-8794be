@@ -144,3 +144,17 @@ export async function getNationalTop250(): Promise<Array<{zip: string; score: nu
 export async function saveNationalTop250(list: Array<{zip: string; score: number}>): Promise<void> {
   await nationalTop250Store().set('top', JSON.stringify(list));
 }
+
+// Wave 17.22.12 · per-state top 250 by composite score
+export const stateTop250Store = () => getStore({ name: 'submarket-state-top250', consistency: 'strong' });
+
+export async function getStateTop250(state: string): Promise<Array<{zip: string; score: number}>> {
+  try {
+    const raw = await stateTop250Store().get(state);
+    return raw ? JSON.parse(raw) : [];
+  } catch { return []; }
+}
+
+export async function saveStateTop250(state: string, list: Array<{zip: string; score: number}>): Promise<void> {
+  await stateTop250Store().set(state, JSON.stringify(list));
+}

@@ -18,7 +18,7 @@ import {
   ACS_VINTAGE_BASELINE,
   type AcsZctaRaw,
 } from './_lib/census-api';
-import { getScoreByZip, logRefresh, makeRunId, saveCbsaIndex, saveNationalTop250, saveScore, saveStateIndex } from './_lib/submarket-store';
+import { getScoreByZip, logRefresh, makeRunId, saveCbsaIndex, saveNationalTop250, saveScore, saveStateIndex, saveStateTop250 } from './_lib/submarket-store';
 import { zipToStateAbbr, stateAbbrToName } from './_lib/zip-to-state';
 import type {
   SubmarketScore,
@@ -172,6 +172,22 @@ export default async function handler(
     .sort((a, b) => b.score - a.score)
     .slice(0, 250);
     await saveNationalTop250(topN);
+
+  // Wave 17.22.12 · per-state top 250
+  const byState = new Map<string, Array<{zip: string; score: number}>>();
+  for (const entry of allScored) {
+    const st = zipToStateAbbr(entry.zip);
+    if (!st) continue;
+    if (!byState.has(st)) byState.set(st, []);
+    byState.get(st)!.push(entry);
+  }
+  let stateTopSaved = 0;
+  for (const [st, list] of byState.entries()) {
+    const top = list.sort((a, b) => b.score - a.score).slice(0, 250);
+    await saveStateTop250(st, top);
+    stateTopSaved++;
+  }
+  console.log(`[census-acs] saved per-state top-250 for ${stateTopSaved} states`);
     console.log(`[census-acs] saved national top ${topN.length} by score`);
     }
   }

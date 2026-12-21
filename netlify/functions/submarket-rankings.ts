@@ -14,7 +14,7 @@ import { requireSession } from './_lib/auth';
 import {
   getScoreByZip,
   getCbsaIndex,
-  getStateIndex,
+  getStateTop250,
   getNationalTop250,
 } from './_lib/submarket-store';
 import { zipToStateAbbr, stateAbbrToName } from './_lib/zip-to-state';
@@ -135,9 +135,11 @@ export default async function handler(
   }
   const metroScores = await loadScores(metroZips).catch(() => [] as ScoreShape[]);
 
+  let stateTop: Array<{zip: string; score: number}> = [];
   let stateZips: string[] = [];
+  const inStateTop = !!(targetStateAbbr && (stateTop = await getStateTop250(targetStateAbbr)).some(e => e.zip === zip));
   if (targetStateAbbr) {
-    stateZips = (await getStateIndex(targetStateAbbr)).filter(z => z !== zip);
+    stateZips = stateTop.map(e => e.zip).filter(z => z !== zip);
   }
   const stateScores = await loadScores(stateZips).catch(() => [] as ScoreShape[]);
 
@@ -168,11 +170,13 @@ export default async function handler(
         total: m.total + 1,
         percentile: m.rank != null ? pctl(m.rank, m.total + 1) : null,
       },
-      state: {
-        rank: st.rank,
-        total: st.total + 1,
-        percentile: st.rank != null ? pctl(st.rank, st.total + 1) : null,
-      },
+      state: inStateTop
+        ? {
+            rank: st.rank,
+            total: Math.min(250, st.total + 1),
+            percentile: st.rank != null ? pctl(st.rank, Math.min(250, st.total + 1)) : null,
+          }
+        : { rank: null, total: 250, percentile: null },
       national: inTop250
         ? {
             rank: nat.rank,
@@ -188,7 +192,7 @@ export default async function handler(
     found: true,
     tiers: {
       metro:    { scope_label: metroName,                        peer_count: metroScores.length + 1 },
-      state:    { scope_label: targetStateName || 'this state',  peer_count: stateScores.length + 1 },
+      state:    { scope_label: `Top 250 in ${targetStateName || 'state'}`, peer_count: inStateTop ? Math.min(250, stateScores.length + 1) : 250 },
       national: { scope_label: 'Top 250 US submarkets',          peer_count: inTop250 ? Math.min(250, nationalScores.length + 1) : 250 },
     },
     rankings: rows,
