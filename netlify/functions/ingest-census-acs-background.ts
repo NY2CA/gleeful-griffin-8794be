@@ -23,6 +23,7 @@ import {
   getScoreByZip,
   logRefresh,
   makeRunId,
+  saveCbsaIndex,
 } from './_lib/submarket-store';
 import type {
   SubmarketScore,
@@ -121,6 +122,7 @@ export default async function handler(
       await saveScore(out);
     };
 
+    const cbsaToZips = new Map<string, Set<string>>();
     for (let i = 0; i < current.length; i += CONCURRENCY) {
       const batch = current.slice(i, i + CONCURRENCY);
       const results = await Promise.allSettled(batch.map(processRow));
@@ -137,6 +139,14 @@ export default async function handler(
         }
       }
       if (errors.length > 100) break;
+    }
+    // Persist CBSA → ZIPs index for fast peer lookups (Wave 17.21)
+    for (const [cbsa, zips] of cbsaToZips) {
+      try {
+        await saveCbsaIndex(cbsa, Array.from(zips).sort());
+      } catch (err) {
+        errors.push(`CBSA index ${cbsa}: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
   } catch (err) {
     errors.push(

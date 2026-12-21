@@ -10,7 +10,7 @@
 
 import type { Context } from '@netlify/functions';
 import { requireSession } from './_lib/auth';
-import { getScoreByZip, listScoreKeys } from './_lib/submarket-store';
+import { getScoreByZip, getCbsaIndex } from './_lib/submarket-store';
 import type { SubmarketScore } from './_lib/submarket-types';
 
 interface MetricSpec {
@@ -85,20 +85,24 @@ export default async function handler(
     });
   }
 
-  // Gather all submarket scores in the same CBSA
-  // PERFORMANCE: parallelize Blobs reads in batches of 100.
-  // 33K records / 100 concurrency / ~40ms per batch = ~13s worst case,
-  // comfortably under the 26s sync function budget.
-  const keys = await listScoreKeys();
-  const peers: SubmarketScore[] = [];
-  const CONCURRENCY = 100;
-  for (let i = 0; i < keys.length; i += CONCURRENCY) {
-    const batch = keys.slice(i, i + CONCURRENCY);
-    const recs = await Promise.all(batch.map((k) => getScoreByZip(k)));
-    for (const rec of recs) {
-      if (rec && rec.cbsa === targetCbsa) peers.push(rec);
-    }
+  // Gather peer submarkets from the CBSA index (Wave 17.21 index).
+  // One blob read for the list of peer ZIPs, then parallel fetch each.
+  // ~50 reads total vs 33K before.
+  const peerZips = await getCbsaIndex(targetCbsa);
+  if (peerZips.length === 0) {
+    return json({
+      zip,
+      found: true,
+      cbsa: targetCbsa,
+      metro_name: target.name,
+      peer_count: 0,
+      rankings: [],
+      note: 'CBSA index empty — re-run Census ACS ingestion to build it',
+    });
   }
+  const peers: SubmarketScore[] = [];
+  const peerRecs = await Promise.all(peerZips.map((z) => getScoreByZip(z)));
+  for (const rec of peerRecs) if (rec) peers.push(rec);
 
   const rankings: RankRow[] = METRICS.map((m) => {
     const vals: Array<{ zip: string; v: number }> = peers

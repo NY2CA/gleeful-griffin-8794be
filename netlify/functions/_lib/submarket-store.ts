@@ -21,6 +21,8 @@ const rawStore = () =>
   getStore({ name: 'submarket-raw', consistency: 'strong' });
 const logStore = () =>
   getStore({ name: 'submarket-refresh-log', consistency: 'strong' });
+const cbsaIndexStore = () =>
+  getStore({ name: 'submarket-cbsa-index', consistency: 'strong' });
 
 // --- SubmarketScore -----------------------------------------------------
 
@@ -103,3 +105,17 @@ export async function listRecentRefreshes(
 export function makeRunId(source: string): string {
   return `${new Date().toISOString()}-${source}`;
 }
+
+// --- CBSA → ZIPs index (Wave 17.21 index) ------------------------------
+
+export async function getCbsaIndex(cbsa: string): Promise<string[]> {
+  if (!cbsa) return [];
+  const data = await cbsaIndexStore().get(cbsa, { type: 'json' });
+  return Array.isArray(data) ? (data as string[]) : [];
+}
+
+export async function saveCbsaIndex(cbsa: string, zips: string[]): Promise<void> {
+  if (!cbsa) return;
+  await cbsaIndexStore().setJSON(cbsa, zips);
+}
+
