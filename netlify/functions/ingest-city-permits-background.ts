@@ -73,7 +73,9 @@ async function fetchAllCities(): Promise<CityFetchResult[]> {
     });
   } catch (err) {
     console.error('[dallas] permit fetch failed', err);
-    // Non-fatal — Austin stays if Dallas errors
+    throw new Error(
+      `Dallas permit fetch failed: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 
   // Miami, Charlotte, Phoenix adapters add here in follow-up waves

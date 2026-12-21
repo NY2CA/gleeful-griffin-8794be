@@ -101,14 +101,34 @@ export async function fetchDallasPermitsByZip(): Promise<
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
   const isoDate = oneYearAgo.toISOString().slice(0, 10);
 
-  const rows = await querySocrata<DallasPermitRow>({
-    host: 'www.dallasopendata.com',
-    dataset: 'e7gq-4sah',
-    where:
-      `issued_date >= '${isoDate}' AND ` +
-      `(upper(permit_type) LIKE '%NEW%' OR upper(work_description) LIKE '%NEW%')`,
-    limit: 10000,
-  });
+  // Dallas uses `issued_date` according to the documented schema. If
+  // that fails, we retry with `issue_date`.
+  const tryQueries = [
+    `issued_date >= '${isoDate}'`,
+    `issue_date >= '${isoDate}'`,
+  ];
+
+  let rows: DallasPermitRow[] = [];
+  let lastErr: Error | null = null;
+  for (const where of tryQueries) {
+    try {
+      rows = await querySocrata<DallasPermitRow>({
+        host: 'www.dallasopendata.com',
+        dataset: 'e7gq-4sah',
+        where,
+        limit: 10000,
+      });
+      lastErr = null;
+      break;
+    } catch (err) {
+      lastErr = err instanceof Error ? err : new Error(String(err));
+    }
+  }
+  if (lastErr) {
+    throw new Error(
+      `Dallas query failed (tried ${tryQueries.length} date column variants): ${lastErr.message}`
+    );
+  }
 
   const byZip = new Map<string, CityPermitAggregate>();
   for (const row of rows) {
