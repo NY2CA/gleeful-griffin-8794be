@@ -86,11 +86,18 @@ export default async function handler(
   }
 
   // Gather all submarket scores in the same CBSA
+  // PERFORMANCE: parallelize Blobs reads in batches of 100.
+  // 33K records / 100 concurrency / ~40ms per batch = ~13s worst case,
+  // comfortably under the 26s sync function budget.
   const keys = await listScoreKeys();
   const peers: SubmarketScore[] = [];
-  for (const k of keys) {
-    const rec = await getScoreByZip(k);
-    if (rec && rec.cbsa === targetCbsa) peers.push(rec);
+  const CONCURRENCY = 100;
+  for (let i = 0; i < keys.length; i += CONCURRENCY) {
+    const batch = keys.slice(i, i + CONCURRENCY);
+    const recs = await Promise.all(batch.map((k) => getScoreByZip(k)));
+    for (const rec of recs) {
+      if (rec && rec.cbsa === targetCbsa) peers.push(rec);
+    }
   }
 
   const rankings: RankRow[] = METRICS.map((m) => {
