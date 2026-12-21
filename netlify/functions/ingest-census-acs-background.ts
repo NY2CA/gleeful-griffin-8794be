@@ -160,21 +160,22 @@ export default async function handler(
       } catch (err) {
         errors.push(`CBSA index ${cbsa}: ${err instanceof Error ? err.message : String(err)}`);
       }
+
+    // Wave 17.22 · persist state indexes
+    for (const [state, zipSet] of stateToZips.entries()) {
+    await saveStateIndex(state, Array.from(zipSet));
+    }
+    console.log(`[census-acs] saved state indexes for ${stateToZips.size} states`);
+
+    // Wave 17.22 · persist national top 250 by composite score
+    const topN = allScored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 250);
+    await saveNationalTop250(topN);
+    console.log(`[census-acs] saved national top ${topN.length} by score`);
     }
   }
 
-  // Wave 17.22 · persist state indexes
-  for (const [state, zipSet] of stateToZips.entries()) {
-    await saveStateIndex(state, Array.from(zipSet));
-  }
-  console.log(`[census-acs] saved state indexes for ${stateToZips.size} states`);
-
-  // Wave 17.22 · persist national top 250 by composite score
-  const topN = allScored
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 250);
-  await saveNationalTop250(topN);
-  console.log(`[census-acs] saved national top ${topN.length} by score`);
  catch (err) {
     errors.push(
       `fatal: ${err instanceof Error ? err.message : String(err)}`
