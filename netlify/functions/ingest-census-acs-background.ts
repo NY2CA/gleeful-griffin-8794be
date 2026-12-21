@@ -550,7 +550,7 @@ function bootstrapScore(
     },
     demand: partial.demand,
     character: partial.character,
-    verdict: partial.verdict ?? {
+    verdict: (partial as unknown as { verdict?: { score: number; label: string; why: string } }).verdict ?? {
       score: 0,
       label: 'Preliminary',
       why: 'Historical growth populated; absorption + permits pending.',
