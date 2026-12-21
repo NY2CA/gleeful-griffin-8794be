@@ -125,7 +125,6 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [rankings, setRankings] = useState<RankingsData | null>(null);
-  const [rankings, setRankings] = useState<RankingsData | null>(null);
 
   useEffect(() => {
     if (!zip) { setRecord(null); setError(null); return; }
