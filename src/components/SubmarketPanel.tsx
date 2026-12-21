@@ -162,7 +162,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
                   record.pipeline!.delivered_60mo_pct != null ? `${(record.pipeline!.delivered_60mo_pct * 100).toFixed(1)}% of 2018 base` : null],
                 ['New housing units (annual avg)', num(record.pipeline!.delivered_12mo), 'Averaged across the 5-yr window'],
                 ['Multifamily permits (trailing 12mo)', 'in progress · 17.18', null],
-                ['Multifamily under construction', 'in progress · 17.19', null],
+                ['Units proposed on those permits', record.pipeline!.under_construction != null ? record.pipeline!.under_construction.toLocaleString() : 'n/a', 'Total unit count across the permits'],
               ]} />
             </DataCard>
           ) : null}

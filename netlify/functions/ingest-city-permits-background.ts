@@ -36,7 +36,7 @@ import { requireSession, isAdminEmail } from './_lib/auth';
  * land in follow-up waves.
  */
 interface CityFetchResult {
-  byZip: Map<string, number>;
+  byZip: Map<string, { permits: number; units: number | null }>;
   source: string;
   cityName: string;
 }
@@ -89,16 +89,23 @@ export default async function handler(
       errors.push('No city adapters returned data');
     }
 
-    // Merge all city results into a single ZIP → { units, source } map
-    const combined = new Map<string, { units: number; source: string }>();
+    // Merge all city results into a single ZIP → aggregate map
+    const combined = new Map<
+      string,
+      { permits: number; units: number | null; source: string }
+    >();
     for (const res of results) {
-      for (const [zip, units] of res.byZip) {
-        combined.set(zip, { units, source: res.source });
+      for (const [zip, agg] of res.byZip) {
+        combined.set(zip, {
+          permits: agg.permits,
+          units: agg.units,
+          source: res.source,
+        });
       }
     }
 
-    // Write each ZIP's permit number
-    for (const [zip, { units, source }] of combined) {
+    // Write each ZIP's permit data
+    for (const [zip, { permits, units, source }] of combined) {
       try {
         const rec = await getScoreByZip(zip);
         if (!rec) {
@@ -110,9 +117,12 @@ export default async function handler(
           ...rec,
           pipeline: {
             ...rec.pipeline,
-            permits_12mo: Math.round(units),
+            permits_12mo: Math.round(permits),
+            // Store units permitted in under_construction slot temporarily
+            // until we add a dedicated permits_units_12mo field.
+            under_construction: units != null ? Math.round(units) : rec.pipeline.under_construction,
             source,
-            confidence: 'high', // city feeds are the gold standard
+            confidence: 'high',
             last_refresh: now,
           },
           as_of: now,
