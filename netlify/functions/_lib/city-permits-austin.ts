@@ -12,9 +12,8 @@ interface AustinPermitRow {
   issue_date?: string;
   work_class?: string;
   permit_class?: string;
-  permit_type_desc?: string;
+  permit_class_mapped?: string;
   original_zip?: string;
-  total_new_units?: string;
   total_new_residential_units?: string;
 }
 
@@ -39,7 +38,7 @@ export async function fetchAustinPermitsByZip(): Promise<Map<string, number>> {
     host: 'data.austintexas.gov',
     dataset: '3syk-w9eu',
     select:
-      'issue_date, work_class, permit_class, permit_type_desc, original_zip, total_new_units, total_new_residential_units',
+      'issue_date, work_class, permit_class, permit_class_mapped, original_zip, total_new_residential_units',
     where: `issue_date >= '${isoDate}' AND upper(work_class) LIKE '%NEW%'`,
     limit: 10000,
   });
@@ -53,14 +52,12 @@ export async function fetchAustinPermitsByZip(): Promise<Map<string, number>> {
     const descriptor = (
       (row.permit_class || '') +
       ' ' +
-      (row.permit_type_desc || '')
+      (row.permit_class_mapped || '')
     ).toLowerCase();
     const isMultifamily = MULTIFAMILY_KEYWORDS.some((k) => descriptor.includes(k));
     if (!isMultifamily) continue;
 
-    const units = parseFloat(
-      row.total_new_residential_units || row.total_new_units || '0'
-    );
+    const units = parseFloat(row.total_new_residential_units || '0');
     if (!Number.isFinite(units) || units <= 0) continue;
 
     byZip.set(zip, (byZip.get(zip) ?? 0) + units);
