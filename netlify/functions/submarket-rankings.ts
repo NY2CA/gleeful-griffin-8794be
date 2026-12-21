@@ -56,7 +56,18 @@ type ScoreShape = {
 };
 
 const METRICS: Array<{ key: string; label: string; higher: boolean; path: (s: ScoreShape) => number | null | undefined }> = [
-  { key: 'score',           label: 'Submarket score',           higher: true,  path: s => s?.verdict?.score_long },
+  { key: 'score',           label: 'Submarket score',           higher: true,  path: s => {
+    const v = (s as { verdict?: Record<string, unknown> })?.verdict || {};
+    return (
+      (v.score_long as number | undefined) ??
+      (v.long_term as number | undefined) ??
+      (v.score as number | undefined) ??
+      (v.score_long_term as number | undefined) ??
+      (v.long as number | undefined) ??
+      ((s as { score?: number })?.score as number | undefined) ??
+      null
+    );
+  } },
   { key: 'pop_growth_5y',   label: 'Pop growth 5-yr',           higher: true,  path: s => s?.demand?.pop_growth_5y },
   { key: 'pop_growth_2y',   label: 'Pop growth 2-yr',           higher: true,  path: s => s?.demand?.pop_growth_2y },
   { key: 'rent_growth_5y',  label: 'Rent growth 5-yr',          higher: true,  path: s => s?.demand?.rent_growth_5y },
