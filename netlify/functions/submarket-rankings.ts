@@ -91,8 +91,16 @@ function rankPeer(
 }
 
 async function loadScores(zips: string[]): Promise<ScoreShape[]> {
-  const results = await Promise.all(zips.map(z => getScoreByZip(z)));
-  return results.filter(Boolean) as ScoreShape[];
+  const CHUNK = 40;
+  const out: ScoreShape[] = [];
+  for (let i = 0; i < zips.length; i += CHUNK) {
+    const batch = zips.slice(i, i + CHUNK);
+    const results = await Promise.all(batch.map(async z => {
+      try { return await getScoreByZip(z); } catch { return null; }
+    }));
+    for (const r of results) if (r) out.push(r as ScoreShape);
+  }
+  return out;
 }
 
 function json(body: unknown, status = 200): Response {
@@ -125,17 +133,17 @@ export default async function handler(
   if (targetCbsa) {
     metroZips = (await getCbsaIndex(targetCbsa)).filter(z => z !== zip);
   }
-  const metroScores = await loadScores(metroZips);
+  const metroScores = await loadScores(metroZips).catch(() => [] as ScoreShape[]);
 
   let stateZips: string[] = [];
   if (targetStateAbbr) {
     stateZips = (await getStateIndex(targetStateAbbr)).filter(z => z !== zip);
   }
-  const stateScores = await loadScores(stateZips);
+  const stateScores = await loadScores(stateZips).catch(() => [] as ScoreShape[]);
 
   const nationalTop = await getNationalTop250();
   const nationalZips = nationalTop.map(e => e.zip).filter(z => z !== zip);
-  const nationalScores = await loadScores(nationalZips);
+  const nationalScores = await loadScores(nationalZips).catch(() => [] as ScoreShape[]);
   const inTop250 = nationalTop.some(e => e.zip === zip);
 
   const metroName = targetScore?.meta?.metro_name || targetCbsa || 'this metro';
