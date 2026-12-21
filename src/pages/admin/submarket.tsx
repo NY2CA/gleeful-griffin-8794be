@@ -127,19 +127,19 @@ export default function AdminSubmarket() {
     }
   };
 
-  const ingestBps = async () => {
-    if (!confirm('Run Census BPS permit ingestion for all CBSAs? Runs in background ~2-3 minutes.'))
+  const ingestCityPermits = async () => {
+    if (!confirm('Run city-level permit ingestion (Austin now, Dallas/Miami/Charlotte/Phoenix follow)? ~1-2 minutes.'))
       return;
     setIngesting(true);
     setIngestResult(null);
     try {
-      await api(`/api/ingest-bps-permits-background`, { method: 'GET' });
+      await api(`/api/ingest-city-permits-background`, { method: 'GET' });
       setIngestResult(
-        `BPS permit ingestion started in background. Check back in ~3 minutes and spot-check a ZIP.`
+        `City permit ingestion started. Check back in ~1-2 minutes and spot-check an Austin ZIP like 78701.`
       );
     } catch (err) {
       setIngestResult(
-        err instanceof Error ? err.message : 'BPS ingestion failed'
+        err instanceof Error ? err.message : 'City permit ingestion failed'
       );
     } finally {
       setIngesting(false);
@@ -217,7 +217,7 @@ export default function AdminSubmarket() {
               {ingesting ? 'Ingesting…' : 'Run Census ACS ingestion'}
             </button>
             <button
-              onClick={ingestBps}
+              onClick={ingestCityPermits}
               disabled={ingesting}
               style={{
                 background: '#b8945a',
@@ -229,7 +229,7 @@ export default function AdminSubmarket() {
                 fontWeight: 600,
               }}
             >
-              {ingesting ? 'Ingesting…' : 'Run BPS permit ingestion'}
+              {ingesting ? 'Ingesting…' : 'Run city permit ingestion'}
             </button>
           </div>
           {ingestResult && (
