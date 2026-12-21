@@ -101,33 +101,61 @@ export async function fetchDallasPermitsByZip(): Promise<
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
   const isoDate = oneYearAgo.toISOString().slice(0, 10);
 
-  // Dallas uses `issued_date` according to the documented schema. If
-  // that fails, we retry with `issue_date`.
-  const tryQueries = [
-    `issued_date >= '${isoDate}'`,
-    `issue_date >= '${isoDate}'`,
+  // Dallas has had several building-permit datasets. Try the known
+  // IDs in order; use the first that returns non-empty data.
+  const datasetAttempts: Array<{ id: string; date: string }> = [
+    { id: 'e7gq-4sah', date: 'issued_date' },
+    { id: 'e7gq-4sah', date: 'issue_date' },
+    { id: 'i774-mmrv', date: 'issued_date' },  // alt Dallas building permits
+    { id: 'i774-mmrv', date: 'issue_date' },
+    { id: '8xqf-cjmd', date: 'issued_date' },  // alt v2
+    { id: '8xqf-cjmd', date: 'issue_date' },
+    { id: 'bkmz-kz8g', date: 'issued_date' },  // alt v3
+    { id: 'bkmz-kz8g', date: 'issue_date' },
   ];
 
   let rows: DallasPermitRow[] = [];
-  let lastErr: Error | null = null;
-  for (const where of tryQueries) {
+  let workingId = '';
+  let workingDate = '';
+  const attemptErrors: string[] = [];
+
+  for (const attempt of datasetAttempts) {
     try {
-      rows = await querySocrata<DallasPermitRow>({
+      const got = await querySocrata<DallasPermitRow>({
         host: 'www.dallasopendata.com',
-        dataset: 'e7gq-4sah',
-        where,
-        limit: 10000,
+        dataset: attempt.id,
+        where: `${attempt.date} >= '${isoDate}'`,
+        limit: 500, // probe first
       });
-      lastErr = null;
-      break;
+      if (got.length > 0) {
+        rows = got;
+        workingId = attempt.id;
+        workingDate = attempt.date;
+        break;
+      } else {
+        attemptErrors.push(`${attempt.id}/${attempt.date}: 0 rows`);
+      }
     } catch (err) {
-      lastErr = err instanceof Error ? err : new Error(String(err));
+      attemptErrors.push(
+        `${attempt.id}/${attempt.date}: ${err instanceof Error ? err.message.slice(0, 80) : 'error'}`
+      );
     }
   }
-  if (lastErr) {
+
+  if (rows.length === 0) {
     throw new Error(
-      `Dallas query failed (tried ${tryQueries.length} date column variants): ${lastErr.message}`
+      `Dallas: no working (dataset, date-column) combination found. Tried: ${attemptErrors.join('; ')}`
     );
+  }
+
+  // If we got hits with a probe, pull the full set from the working dataset
+  if (rows.length === 500) {
+    rows = await querySocrata<DallasPermitRow>({
+      host: 'www.dallasopendata.com',
+      dataset: workingId,
+      where: `${workingDate} >= '${isoDate}'`,
+      limit: 10000,
+    });
   }
 
   // Diagnostic counters for investigating 0-match results
