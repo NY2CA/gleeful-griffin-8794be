@@ -22,6 +22,13 @@ import {
   fetchDallasPermitsByZip,
   DALLAS_SOURCE,
 } from './_lib/city-permits-dallas';
+import { fetchMiamiPermitsByZip, MIAMI_SOURCE } from './_lib/city-permits-miami';
+import { fetchLaPermitsByZip, LA_SOURCE } from './_lib/city-permits-la';
+import { fetchSfPermitsByZip, SF_SOURCE } from './_lib/city-permits-sf';
+import { fetchOaklandPermitsByZip, OAKLAND_SOURCE } from './_lib/city-permits-oakland';
+import { fetchSanJosePermitsByZip, SANJOSE_SOURCE } from './_lib/city-permits-sanjose';
+import { fetchRiversidePermitsByZip, RIVERSIDE_SOURCE } from './_lib/city-permits-riverside';
+import { fetchPhoenixPermitsByZip, PHOENIX_SOURCE } from './_lib/city-permits-phoenix';
 import {
   saveScore,
   getScoreByZip,
@@ -78,7 +85,51 @@ async function fetchAllCities(): Promise<CityFetchResult[]> {
     );
   }
 
-  // Miami, Charlotte, Phoenix adapters add here in follow-up waves
+  const tryCity = async (
+    name: string,
+    source: string,
+    fn: () => Promise<Map<string, { permits: number; units: number | null; breakdown: Record<string, number> }>>
+  ) => {
+    try {
+      const byZip = await fn();
+      out.push({ byZip, source, cityName: name });
+    } catch (err) {
+      console.error(`[${name}] permit fetch failed`, err);
+      // Non-fatal — surface error to refresh log without blocking other cities
+      throw new Error(
+        `${name}: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
+
+  // Each of these throws if it fails; we want errors visible per city.
+  // Wrap each in try/catch so one city's failure doesn't block others.
+  const cityAttempts: Array<{ name: string; source: string; fn: () => Promise<any> }> = [
+    { name: 'Miami', source: MIAMI_SOURCE, fn: fetchMiamiPermitsByZip },
+    { name: 'Los Angeles', source: LA_SOURCE, fn: fetchLaPermitsByZip },
+    { name: 'San Francisco', source: SF_SOURCE, fn: fetchSfPermitsByZip },
+    { name: 'Oakland', source: OAKLAND_SOURCE, fn: fetchOaklandPermitsByZip },
+    { name: 'San Jose', source: SANJOSE_SOURCE, fn: fetchSanJosePermitsByZip },
+    { name: 'Riverside', source: RIVERSIDE_SOURCE, fn: fetchRiversidePermitsByZip },
+    { name: 'Phoenix', source: PHOENIX_SOURCE, fn: fetchPhoenixPermitsByZip },
+  ];
+
+  const cityErrors: string[] = [];
+  for (const attempt of cityAttempts) {
+    try {
+      const byZip = await attempt.fn();
+      out.push({ byZip, source: attempt.source, cityName: attempt.name });
+    } catch (err) {
+      cityErrors.push(
+        `${attempt.name}: ${err instanceof Error ? err.message.slice(0, 200) : 'error'}`
+      );
+    }
+  }
+
+  // Attach city errors to the first result so they surface in the log
+  if (cityErrors.length > 0 && out.length > 0) {
+    (out[0] as any).__cityErrors = cityErrors;
+  }
 
   return out;
 }
@@ -108,6 +159,11 @@ export default async function handler(
     }
 
     // Merge all city results into a single ZIP → aggregate map
+    // Capture per-city errors from fetchAllCities for the refresh log
+    const cityLevelErrors: string[] =
+      (results[0] as any)?.__cityErrors || [];
+    errors.push(...cityLevelErrors);
+
     const combined = new Map<
       string,
       {
