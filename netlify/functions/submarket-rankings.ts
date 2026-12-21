@@ -115,7 +115,7 @@ export const handler: Handler = async (event) => {
   const nationalScores = await loadScores(nationalZips);
   const inTop250 = nationalTop.some(e => e.zip === zip);
 
-  const metroName = targetScore?.meta?.metro_name || targetCbsa || 'this metro';
+  const metroName = ((targetScore as { meta?: { metro_name?: string } } | null)?.meta?.metro_name) || targetCbsa || 'this metro';
 
   const rows: RankRow[] = METRICS.map(({ key, label, higher, path }) => {
     const targetVal = path(targetScore) ?? null;
