@@ -106,13 +106,6 @@ export default async function handler(
   req: Request,
   _ctx: Context,
 ): Promise<Response> {
-  try {
-    const session = await requireSession(req);
-    if (!session) return json({ error: 'Unauthorized' }, 401);
-  } catch {
-    return json({ error: 'Unauthorized' }, 401);
-  }
-
   const url = new URL(req.url);
   const zip = (url.searchParams.get('zip') || '').trim();
   if (!/^\d{5}$/.test(zip)) {
