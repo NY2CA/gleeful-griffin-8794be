@@ -1,9 +1,8 @@
 /**
- * Submarket drill-down panel · Wave 17.17 (historical growth)
+ * Submarket drill-down panel · Wave 17.17.1 (dual-period growth)
  *
- * Adds growth-rate columns to Demand + Character cards and populates
- * the Pipeline card with delivered-units totals (5-yr delta from Census
- * ACS vintage comparison).
+ * Adds 2-year CAGR alongside 5-year CAGR under each growth metric,
+ * so students see both the long arc and the recent pulse.
  */
 
 import { useEffect, useState } from 'react';
@@ -27,14 +26,18 @@ interface Demand extends SourcedMetric {
   population: number | null;
   pop_growth_5y: number | null;
   pop_growth_5y_total: number | null;
+  pop_growth_2y: number | null;
   employed: number | null;
   labor_force: number | null;
   emp_growth_5y: number | null;
+  emp_growth_2y: number | null;
   median_income: number | null;
   income_growth_5y: number | null;
+  income_growth_2y: number | null;
   per_capita_income: number | null;
   median_rent: number | null;
   rent_growth_5y: number | null;
+  rent_growth_2y: number | null;
   renter_share: number | null;
   rent_burden_median: number | null;
   rent_burden_50_plus_share: number | null;
@@ -49,6 +52,7 @@ interface Supply extends SourcedMetric {
 interface Character extends SourcedMetric {
   median_home_value: number | null;
   value_growth_5y: number | null;
+  value_growth_2y: number | null;
   median_year_built: number | null;
   price_to_rent: number | null;
   owner_share: number | null;
@@ -67,6 +71,7 @@ interface SubmarketRecord {
     data_sources: string[];
     last_full_refresh: string;
     baseline_vintage?: string;
+    recent_vintage?: string;
     current_vintage?: string;
   };
 }
@@ -82,40 +87,24 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    if (!zip) {
-      setRecord(null);
-      setError(null);
-      return;
-    }
+    if (!zip) { setRecord(null); setError(null); return; }
     let cancelled = false;
-    setLoading(true);
-    setError(null);
+    setLoading(true); setError(null);
     api<{ zip: string; found: boolean; record: SubmarketRecord | null }>(
       `/api/submarket-score?zip=${encodeURIComponent(zip)}`
     )
       .then((data) => {
         if (cancelled) return;
-        if (!data.found || !data.record) {
-          setRecord(null);
-          setError(`No submarket data yet for ZIP ${zip}.`);
-        } else {
-          setRecord(data.record);
-        }
+        if (!data.found || !data.record) { setRecord(null); setError(`No submarket data yet for ZIP ${zip}.`); }
+        else { setRecord(data.record); }
       })
       .catch((err) => {
         if (cancelled) return;
-        if (err instanceof ApiError && err.status === 401) {
-          setError('Sign in to view submarket data.');
-        } else {
-          setError(err instanceof Error ? err.message : 'Unable to load submarket');
-        }
+        if (err instanceof ApiError && err.status === 401) setError('Sign in to view submarket data.');
+        else setError(err instanceof Error ? err.message : 'Unable to load submarket');
       })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
   }, [zip]);
 
   if (!zip) return null;
@@ -125,25 +114,8 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
   const hasCharacter = !!record?.character?.median_home_value;
 
   return (
-    <section
-      style={{
-        maxWidth: 1100,
-        margin: '32px auto 48px',
-        padding: '0 20px',
-        fontFamily: '"Inter", Arial, sans-serif',
-        color: '#1a1a1a',
-      }}
-    >
-      <div
-        style={{
-          background: '#0f1e3d',
-          color: '#f3ede0',
-          borderRadius: 4,
-          padding: '20px 24px',
-          borderLeft: '5px solid #b8945a',
-          marginBottom: 20,
-        }}
-      >
+    <section style={{ maxWidth: 1100, margin: '32px auto 48px', padding: '0 20px', fontFamily: '"Inter", Arial, sans-serif', color: '#1a1a1a' }}>
+      <div style={{ background: '#0f1e3d', color: '#f3ede0', borderRadius: 4, padding: '20px 24px', borderLeft: '5px solid #b8945a', marginBottom: 20 }}>
         <div style={ribbon}>Submarket drill-down</div>
         <h2 style={heading}>{submarketName}</h2>
         {metroName && (
@@ -161,203 +133,76 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           <div style={metaStrip}>
             Coverage {record.meta.coverage}% ·{' '}
             {record.meta.baseline_vintage && record.meta.current_vintage
-              ? `Growth vs ${record.meta.baseline_vintage} · Current vintage ${record.meta.current_vintage} · `
+              ? `Growth vs ${record.meta.baseline_vintage} / ${record.meta.recent_vintage ?? '–'} · Current ${record.meta.current_vintage} · `
               : ''}
-            last refresh{' '}
-            {new Date(record.meta.last_full_refresh).toLocaleDateString()}
+            last refresh {new Date(record.meta.last_full_refresh).toLocaleDateString()}
           </div>
 
           {/* DEMAND */}
-          <DataCard
-            title="Demand"
-            status="live"
-            source={record.demand.source}
-            confidence={record.demand.confidence}
-            lastRefresh={record.demand.last_refresh}
-          >
-            <MetricGrid
-              rows={[
-                [
-                  'Population',
-                  num(record.demand.population),
-                  growthLine(record.demand.pop_growth_5y, '5-yr CAGR'),
-                ],
-                [
-                  'Employed',
-                  num(record.demand.employed),
-                  growthLine(record.demand.emp_growth_5y, '5-yr CAGR'),
-                ],
-                ['Labor force', num(record.demand.labor_force), null],
-                [
-                  'Median household income',
-                  money(record.demand.median_income),
-                  growthLine(record.demand.income_growth_5y, '5-yr CAGR'),
-                ],
-                [
-                  'Per capita income',
-                  money(record.demand.per_capita_income),
-                  null,
-                ],
-                [
-                  'Median gross rent',
-                  money(record.demand.median_rent),
-                  growthLine(record.demand.rent_growth_5y, '5-yr CAGR'),
-                ],
-                ['Renter share', pct(record.demand.renter_share), null],
-                [
-                  'Rent burden (median)',
-                  record.demand.rent_burden_median != null
-                    ? `${record.demand.rent_burden_median.toFixed(1)}%`
-                    : 'n/a',
-                  null,
-                ],
-                [
-                  'Severely burdened renters',
-                  pct(record.demand.rent_burden_50_plus_share),
-                  null,
-                ],
-              ]}
-            />
+          <DataCard title="Demand" status="live" source={record.demand.source} confidence={record.demand.confidence} lastRefresh={record.demand.last_refresh}>
+            <MetricGrid rows={[
+              ['Population', num(record.demand.population), dualGrowth(record.demand.pop_growth_5y, record.demand.pop_growth_2y)],
+              ['Employed', num(record.demand.employed), dualGrowth(record.demand.emp_growth_5y, record.demand.emp_growth_2y)],
+              ['Labor force', num(record.demand.labor_force), null],
+              ['Median household income', money(record.demand.median_income), dualGrowth(record.demand.income_growth_5y, record.demand.income_growth_2y)],
+              ['Per capita income', money(record.demand.per_capita_income), null],
+              ['Median gross rent', money(record.demand.median_rent), dualGrowth(record.demand.rent_growth_5y, record.demand.rent_growth_2y)],
+              ['Renter share', pct(record.demand.renter_share), null],
+              ['Rent burden (median)', record.demand.rent_burden_median != null ? `${record.demand.rent_burden_median.toFixed(1)}%` : 'n/a', null],
+              ['Severely burdened renters', pct(record.demand.rent_burden_50_plus_share), null],
+            ]} />
           </DataCard>
 
           {/* PIPELINE */}
           {hasPipeline ? (
-            <DataCard
-              title="Pipeline"
-              status="live"
-              source={record.pipeline!.source}
-              confidence={record.pipeline!.confidence}
-              lastRefresh={record.pipeline!.last_refresh}
-              note="Delivered units derived from Census ACS 5-yr vintage comparison (2023 vs 2018). Net new housing stock, not permits per se. Forward-looking permits + under-construction counts add in Wave 17.18 via Census BPS + city feeds."
-            >
-              <MetricGrid
-                rows={[
-                  [
-                    'Delivered (5-yr total)',
-                    num(record.pipeline!.delivered_60mo),
-                    record.pipeline!.delivered_60mo_pct != null
-                      ? `${(record.pipeline!.delivered_60mo_pct * 100).toFixed(1)}% of 2018 base`
-                      : null,
-                  ],
-                  [
-                    'Delivered (annual avg)',
-                    num(record.pipeline!.delivered_12mo),
-                    'Averaged across the 5-yr window',
-                  ],
-                  [
-                    'Permits (trailing 12mo)',
-                    'in progress · 17.18',
-                    null,
-                  ],
-                  [
-                    'Under construction',
-                    'in progress · 17.19',
-                    null,
-                  ],
-                ]}
-              />
+            <DataCard title="Pipeline" status="live" source={record.pipeline!.source} confidence={record.pipeline!.confidence} lastRefresh={record.pipeline!.last_refresh}
+              note="Delivered units derived from Census ACS 5-yr vintage comparison. Forward-looking permits + under-construction counts add in Wave 17.18.">
+              <MetricGrid rows={[
+                ['Delivered (5-yr total)', num(record.pipeline!.delivered_60mo),
+                  record.pipeline!.delivered_60mo_pct != null ? `${(record.pipeline!.delivered_60mo_pct * 100).toFixed(1)}% of 2018 base` : null],
+                ['Delivered (annual avg)', num(record.pipeline!.delivered_12mo), 'Averaged across the 5-yr window'],
+                ['Permits (trailing 12mo)', 'in progress · 17.18', null],
+                ['Under construction', 'in progress · 17.19', null],
+              ]} />
             </DataCard>
-          ) : (
-            <DataCard
-              title="Pipeline"
-              status="in-progress"
-              source="Census ACS vintages + HUD + Census BPS + city feeds"
-              shipsIn="Wave 17.18"
-            >
-              <p style={placeholderText}>
-                Delivered units, permits, and under-construction counts.
-              </p>
-            </DataCard>
-          )}
+          ) : null}
 
           {/* SUPPLY */}
           {hasSupply ? (
-            <DataCard
-              title="Supply"
-              status="live"
-              source={record.supply!.source}
-              confidence={record.supply!.confidence}
-              lastRefresh={record.supply!.last_refresh}
-              note="Current inventory and vacancy from Census ACS 5-year. Active listings and concessions ship in Wave 17.19."
-            >
-              <MetricGrid
-                rows={[
-                  ['Existing housing units', num(record.supply!.existing_units), null],
-                  ['Rental vacancy rate', pct(record.supply!.rental_vacancy_rate), null],
-                  ['Overall vacancy rate', pct(record.supply!.overall_vacancy_rate), null],
-                  ['Units listed for rent', num(record.supply!.vacant_for_rent), null],
-                  ['Active listings', 'in progress · 17.19', null],
-                  ['Concessions tracked', 'in progress · 17.19', null],
-                ]}
-              />
+            <DataCard title="Supply" status="live" source={record.supply!.source} confidence={record.supply!.confidence} lastRefresh={record.supply!.last_refresh}
+              note="Current inventory and vacancy from Census ACS 5-year. Active listings + concessions in Wave 17.19.">
+              <MetricGrid rows={[
+                ['Existing housing units', num(record.supply!.existing_units), null],
+                ['Rental vacancy rate', pct(record.supply!.rental_vacancy_rate), null],
+                ['Overall vacancy rate', pct(record.supply!.overall_vacancy_rate), null],
+                ['Units listed for rent', num(record.supply!.vacant_for_rent), null],
+                ['Active listings', 'in progress · 17.19', null],
+                ['Concessions tracked', 'in progress · 17.19', null],
+              ]} />
             </DataCard>
           ) : null}
 
           {/* MARKET CHARACTER */}
           {hasCharacter ? (
-            <DataCard
-              title="Market character"
-              status="live"
-              source={record.character!.source}
-              confidence={record.character!.confidence}
-              lastRefresh={record.character!.last_refresh}
-            >
-              <MetricGrid
-                rows={[
-                  [
-                    'Median home value',
-                    money(record.character!.median_home_value),
-                    growthLine(record.character!.value_growth_5y, '5-yr CAGR'),
-                  ],
-                  [
-                    'Price-to-rent',
-                    record.character!.price_to_rent != null
-                      ? `${record.character!.price_to_rent.toFixed(1)}x`
-                      : 'n/a',
-                    null,
-                  ],
-                  [
-                    'Median year built',
-                    record.character!.median_year_built != null
-                      ? Math.round(record.character!.median_year_built).toString()
-                      : 'n/a',
-                    null,
-                  ],
-                  [
-                    'Owner-occupied share',
-                    pct(record.character!.owner_share),
-                    null,
-                  ],
-                ]}
-              />
+            <DataCard title="Market character" status="live" source={record.character!.source} confidence={record.character!.confidence} lastRefresh={record.character!.last_refresh}>
+              <MetricGrid rows={[
+                ['Median home value', money(record.character!.median_home_value),
+                  dualGrowth(record.character!.value_growth_5y, record.character!.value_growth_2y)],
+                ['Price-to-rent', record.character!.price_to_rent != null ? `${record.character!.price_to_rent.toFixed(1)}x` : 'n/a', null],
+                ['Median year built', record.character!.median_year_built != null ? Math.round(record.character!.median_year_built).toString() : 'n/a', null],
+                ['Owner-occupied share', pct(record.character!.owner_share), null],
+              ]} />
             </DataCard>
           ) : null}
 
-          {/* ABSORPTION — still placeholder */}
-          <DataCard
-            title="Absorption"
-            status="in-progress"
-            source="Yardi Matrix + vacancy-trend inference"
-            shipsIn="Wave 17.19"
-          >
-            <p style={placeholderText}>
-              Units leased per month (trailing 12-month average), months to
-              stabilize at current pace, and direction.
-            </p>
+          {/* ABSORPTION */}
+          <DataCard title="Absorption" status="in-progress" source="Yardi Matrix + vacancy-trend inference" shipsIn="Wave 17.19">
+            <p style={placeholderText}>Units leased per month (trailing 12-month average), months to stabilize at current pace, and direction.</p>
           </DataCard>
 
-          {/* CONCESSIONS — still placeholder */}
-          <DataCard
-            title="Concessions"
-            status="in-progress"
-            source="Scraped from Apartments.com + Zumper listings"
-            shipsIn="Wave 17.19"
-          >
-            <p style={placeholderText}>
-              Free-rent weeks, move-in specials, and asking-rent discounts.
-              Caveat: we can only capture concessions that advertise in listing
-              copy.
-            </p>
+          {/* CONCESSIONS */}
+          <DataCard title="Concessions" status="in-progress" source="Scraped from Apartments.com + Zumper listings" shipsIn="Wave 17.19">
+            <p style={placeholderText}>Free-rent weeks, move-in specials, and asking-rent discounts.</p>
           </DataCard>
         </div>
       )}
@@ -367,35 +212,14 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
 
 // ─── building blocks ──────────────────────────────────────────────────
 
-function DataCard({
-  title,
-  status,
-  source,
-  confidence,
-  lastRefresh,
-  shipsIn,
-  note,
-  children,
-}: {
-  title: string;
-  status: 'live' | 'in-progress';
-  source: string;
-  confidence?: 'high' | 'medium' | 'low';
-  lastRefresh?: string;
-  shipsIn?: string;
-  note?: string;
+function DataCard({ title, status, source, confidence, lastRefresh, shipsIn, note, children }: {
+  title: string; status: 'live' | 'in-progress'; source: string;
+  confidence?: 'high' | 'medium' | 'low'; lastRefresh?: string; shipsIn?: string; note?: string;
   children: React.ReactNode;
 }) {
   const isLive = status === 'live';
   return (
-    <div
-      style={{
-        background: '#fff',
-        border: '1px solid #e6dfd0',
-        borderRadius: 4,
-        padding: '18px 20px',
-      }}
-    >
+    <div style={{ background: '#fff', border: '1px solid #e6dfd0', borderRadius: 4, padding: '18px 20px' }}>
       <div style={cardHead}>
         <h3 style={cardTitle}>{title}</h3>
         <StatusChip status={status} shipsIn={shipsIn} />
@@ -403,20 +227,12 @@ function DataCard({
       {children}
       {note && <div style={noteStyle}>{note}</div>}
       <div style={footerStrip}>
-        <span>
-          <strong style={labelBold}>Source:</strong> {source}
-        </span>
+        <span><strong style={labelBold}>Source:</strong> {source}</span>
         {isLive && confidence && (
-          <span>
-            <strong style={labelBold}>Confidence:</strong>{' '}
-            <ConfidenceChip level={confidence} />
-          </span>
+          <span><strong style={labelBold}>Confidence:</strong> <ConfidenceChip level={confidence} /></span>
         )}
         {isLive && lastRefresh && (
-          <span>
-            <strong style={labelBold}>Last refresh:</strong>{' '}
-            {new Date(lastRefresh).toLocaleDateString()}
-          </span>
+          <span><strong style={labelBold}>Last refresh:</strong> {new Date(lastRefresh).toLocaleDateString()}</span>
         )}
       </div>
     </div>
@@ -430,59 +246,22 @@ function StatusChip({ status, shipsIn }: { status: 'live' | 'in-progress'; ships
 
 function ConfidenceChip({ level }: { level: 'high' | 'medium' | 'low' }) {
   return (
-    <span
-      style={{
-        textTransform: 'uppercase',
-        fontSize: 10,
-        letterSpacing: '0.08em',
-        background: level === 'high' ? '#1d7a4a' : level === 'medium' ? '#b8945a' : '#b3261e',
-        color: '#fff',
-        padding: '1px 8px',
-        borderRadius: 999,
-        fontWeight: 600,
-      }}
-    >
-      {level}
-    </span>
+    <span style={{
+      textTransform: 'uppercase', fontSize: 10, letterSpacing: '0.08em',
+      background: level === 'high' ? '#1d7a4a' : level === 'medium' ? '#b8945a' : '#b3261e',
+      color: '#fff', padding: '1px 8px', borderRadius: 999, fontWeight: 600,
+    }}>{level}</span>
   );
 }
 
-function MetricGrid({
-  rows,
-}: {
-  rows: Array<[string, string, string | null]>;
-}) {
+function MetricGrid({ rows }: { rows: Array<[string, string, string | null]> }) {
   return (
-    <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-        gap: 12,
-      }}
-    >
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
       {rows.map(([label, value, sublabel]) => (
-        <div
-          key={label}
-          style={{
-            background: '#f3ede0',
-            borderRadius: 4,
-            padding: '10px 12px',
-          }}
-        >
+        <div key={label} style={{ background: '#f3ede0', borderRadius: 4, padding: '10px 12px' }}>
           <div style={{ fontSize: 11, color: '#4a4a52', marginBottom: 2 }}>{label}</div>
-          <div
-            style={{
-              fontFamily: '"Libre Caslon Text", Georgia, serif',
-              fontSize: 19,
-              color: '#0f1e3d',
-              fontVariantNumeric: 'tabular-nums lining-nums',
-            }}
-          >
-            {value}
-          </div>
-          {sublabel && (
-            <div style={{ fontSize: 11, color: '#4a4a52', marginTop: 2 }}>{sublabel}</div>
-          )}
+          <div style={{ fontFamily: '"Libre Caslon Text", Georgia, serif', fontSize: 19, color: '#0f1e3d', fontVariantNumeric: 'tabular-nums lining-nums' }}>{value}</div>
+          {sublabel && <div style={{ fontSize: 11, color: '#4a4a52', marginTop: 4, lineHeight: 1.4, whiteSpace: 'pre-line' }}>{sublabel}</div>}
         </div>
       ))}
     </div>
@@ -491,114 +270,37 @@ function MetricGrid({
 
 // ─── formatters ──────────────────────────────────────────────────────
 
-function num(v: number | null): string {
-  if (v == null) return 'n/a';
-  return v.toLocaleString();
-}
-function money(v: number | null): string {
-  if (v == null) return 'n/a';
-  return `$${v.toLocaleString()}`;
-}
-function pct(v: number | null): string {
-  if (v == null) return 'n/a';
-  return `${(v * 100).toFixed(1)}%`;
-}
-function growthLine(v: number | null, label: string): string | null {
+function num(v: number | null): string { if (v == null) return 'n/a'; return v.toLocaleString(); }
+function money(v: number | null): string { if (v == null) return 'n/a'; return `$${v.toLocaleString()}`; }
+function pct(v: number | null): string { if (v == null) return 'n/a'; return `${(v * 100).toFixed(1)}%`; }
+function growthFmt(v: number | null): string | null {
   if (v == null) return null;
   const arrow = v > 0 ? '▲' : v < 0 ? '▼' : '—';
-  const color = v > 0 ? '+' : '';
-  return `${arrow} ${color}${(v * 100).toFixed(1)}%/yr · ${label}`;
+  const sign = v > 0 ? '+' : '';
+  return `${arrow} ${sign}${(v * 100).toFixed(1)}%/yr`;
+}
+function dualGrowth(fiveYr: number | null, twoYr: number | null): string | null {
+  const a = growthFmt(fiveYr);
+  const b = growthFmt(twoYr);
+  if (!a && !b) return null;
+  const parts: string[] = [];
+  if (a) parts.push(`${a} · 5-yr`);
+  if (b) parts.push(`${b} · 2-yr`);
+  return parts.join('\n');
 }
 
-// ─── style blocks ────────────────────────────────────────────────────
+// ─── styles ─────────────────────────────────────────────────────────
 
-const ribbon: React.CSSProperties = {
-  fontSize: 11,
-  letterSpacing: '0.18em',
-  textTransform: 'uppercase',
-  color: '#b8945a',
-  fontWeight: 600,
-};
-const heading: React.CSSProperties = {
-  fontFamily: '"Libre Caslon Text", Georgia, serif',
-  fontSize: 28,
-  margin: '4px 0 2px',
-  color: '#f3ede0',
-  fontWeight: 400,
-};
+const ribbon: React.CSSProperties = { fontSize: 11, letterSpacing: '0.18em', textTransform: 'uppercase', color: '#b8945a', fontWeight: 600 };
+const heading: React.CSSProperties = { fontFamily: '"Libre Caslon Text", Georgia, serif', fontSize: 28, margin: '4px 0 2px', color: '#f3ede0', fontWeight: 400 };
 const muted: React.CSSProperties = { color: '#4a4a52', fontSize: 14, padding: 20 };
-const warnCard: React.CSSProperties = {
-  background: '#fff',
-  border: '1px solid #e6dfd0',
-  borderRadius: 4,
-  padding: 16,
-  color: '#4a4a52',
-  fontSize: 14,
-};
-const metaStrip: React.CSSProperties = {
-  fontSize: 12,
-  color: '#4a4a52',
-  borderBottom: '1px solid #e6dfd0',
-  paddingBottom: 10,
-};
-const cardHead: React.CSSProperties = {
-  display: 'flex',
-  justifyContent: 'space-between',
-  alignItems: 'baseline',
-  borderBottom: '1px solid #f3ede0',
-  paddingBottom: 10,
-  marginBottom: 14,
-};
-const cardTitle: React.CSSProperties = {
-  fontFamily: '"Libre Caslon Text", Georgia, serif',
-  fontSize: 20,
-  fontWeight: 400,
-  color: '#0f1e3d',
-  margin: 0,
-  letterSpacing: '-0.005em',
-};
-const noteStyle: React.CSSProperties = {
-  fontSize: 12,
-  color: '#4a4a52',
-  marginTop: 12,
-  fontStyle: 'italic',
-  lineHeight: 1.5,
-};
-const footerStrip: React.CSSProperties = {
-  fontSize: 11,
-  color: '#4a4a52',
-  marginTop: 12,
-  paddingTop: 10,
-  borderTop: '1px solid #f3ede0',
-  display: 'flex',
-  gap: 12,
-  flexWrap: 'wrap',
-};
+const warnCard: React.CSSProperties = { background: '#fff', border: '1px solid #e6dfd0', borderRadius: 4, padding: 16, color: '#4a4a52', fontSize: 14 };
+const metaStrip: React.CSSProperties = { fontSize: 12, color: '#4a4a52', borderBottom: '1px solid #e6dfd0', paddingBottom: 10 };
+const cardHead: React.CSSProperties = { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderBottom: '1px solid #f3ede0', paddingBottom: 10, marginBottom: 14 };
+const cardTitle: React.CSSProperties = { fontFamily: '"Libre Caslon Text", Georgia, serif', fontSize: 20, fontWeight: 400, color: '#0f1e3d', margin: 0, letterSpacing: '-0.005em' };
+const noteStyle: React.CSSProperties = { fontSize: 12, color: '#4a4a52', marginTop: 12, fontStyle: 'italic', lineHeight: 1.5 };
+const footerStrip: React.CSSProperties = { fontSize: 11, color: '#4a4a52', marginTop: 12, paddingTop: 10, borderTop: '1px solid #f3ede0', display: 'flex', gap: 12, flexWrap: 'wrap' };
 const labelBold: React.CSSProperties = { color: '#1a1a1a', fontWeight: 600 };
-const placeholderText: React.CSSProperties = {
-  margin: 0,
-  color: '#4a4a52',
-  fontSize: 14,
-  lineHeight: 1.55,
-};
-const liveChip: React.CSSProperties = {
-  fontSize: 10,
-  textTransform: 'uppercase',
-  letterSpacing: '0.1em',
-  background: '#1d7a4a',
-  color: '#fff',
-  padding: '3px 10px',
-  borderRadius: 999,
-  fontWeight: 600,
-};
-const progressChip: React.CSSProperties = {
-  fontSize: 10,
-  textTransform: 'uppercase',
-  letterSpacing: '0.1em',
-  background: '#f3ede0',
-  color: '#8f703a',
-  padding: '3px 10px',
-  borderRadius: 999,
-  fontWeight: 600,
-  border: '1px solid #e6dfd0',
-};
+const placeholderText: React.CSSProperties = { margin: 0, color: '#4a4a52', fontSize: 14, lineHeight: 1.55 };
+const liveChip: React.CSSProperties = { fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', background: '#1d7a4a', color: '#fff', padding: '3px 10px', borderRadius: 999, fontWeight: 600 };
+const progressChip: React.CSSProperties = { fontSize: 10, textTransform: 'uppercase', letterSpacing: '0.1em', background: '#f3ede0', color: '#8f703a', padding: '3px 10px', borderRadius: 999, fontWeight: 600, border: '1px solid #e6dfd0' };

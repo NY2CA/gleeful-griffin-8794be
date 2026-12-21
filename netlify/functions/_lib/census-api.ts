@@ -8,7 +8,8 @@
 
 const CENSUS_BASE = 'https://api.census.gov/data';
 export const ACS_VINTAGE_CURRENT = '2023';
-export const ACS_VINTAGE_BASELINE = '2018';
+export const ACS_VINTAGE_RECENT = '2021';   // 2-yr trend anchor
+export const ACS_VINTAGE_BASELINE = '2018'; // 5-yr trend anchor
 export const ACS_VINTAGE = ACS_VINTAGE_CURRENT; // backward-compat alias
 
 export const ACS_VARIABLES = {

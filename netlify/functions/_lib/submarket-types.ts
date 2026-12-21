@@ -39,16 +39,20 @@ export interface SubmarketAbsorption extends SourcedMetric {
 
 export interface SubmarketDemand extends SourcedMetric {
   population: number | null;
-  pop_growth_5y: number | null;             // 5-yr CAGR
-  pop_growth_5y_total: number | null;       // 5-yr total % change
+  pop_growth_5y: number | null;             // 5-yr CAGR (vs 2018)
+  pop_growth_5y_total: number | null;
+  pop_growth_2y: number | null;             // 2-yr CAGR (vs 2021)
   employed: number | null;
   labor_force: number | null;
   emp_growth_5y: number | null;
+  emp_growth_2y: number | null;
   median_income: number | null;
-  income_growth_5y: number | null;          // 5-yr CAGR
+  income_growth_5y: number | null;
+  income_growth_2y: number | null;
   per_capita_income: number | null;
   median_rent: number | null;
-  rent_growth_5y: number | null;            // 5-yr CAGR
+  rent_growth_5y: number | null;
+  rent_growth_2y: number | null;
   renter_share: number | null;
   rent_burden_median: number | null;
   rent_burden_50_plus_share: number | null;
@@ -57,6 +61,7 @@ export interface SubmarketDemand extends SourcedMetric {
 export interface SubmarketCharacter extends SourcedMetric {
   median_home_value: number | null;
   value_growth_5y: number | null;           // 5-yr CAGR
+  value_growth_2y: number | null;           // 2-yr CAGR
   median_year_built: number | null;
   price_to_rent: number | null;
   owner_share: number | null;
@@ -72,8 +77,9 @@ export interface SubmarketMeta {
   coverage: number;
   data_sources: string[];
   last_full_refresh: string;
-  baseline_vintage?: string;                 // for 5-yr growth
-  current_vintage?: string;
+  baseline_vintage?: string;                 // 2018, 5-yr anchor
+  recent_vintage?: string;                   // 2021, 2-yr anchor
+  current_vintage?: string;                  // 2023
 }
 
 export interface SubmarketScore {

@@ -14,6 +14,7 @@ import type { Context } from '@netlify/functions';
 import {
   fetchAcsForAllZctas,
   ACS_VINTAGE_CURRENT,
+  ACS_VINTAGE_RECENT,
   ACS_VINTAGE_BASELINE,
   type AcsZctaRaw,
 } from './_lib/census-api';
@@ -56,15 +57,19 @@ export default async function handler(
     // Pull both vintages sequentially (parallel would hit Census rate limits).
     const current = await fetchAcsForAllZctas(ACS_VINTAGE_CURRENT);
     const baseline = await fetchAcsForAllZctas(ACS_VINTAGE_BASELINE);
+    const recent = await fetchAcsForAllZctas(ACS_VINTAGE_RECENT);
 
-    // Index baseline by ZCTA for O(1) lookup.
+    // Index prior vintages by ZCTA for O(1) lookup.
     const baselineIdx = new Map<string, AcsZctaRaw>();
     for (const b of baseline) baselineIdx.set(b.zcta, b);
+    const recentIdx = new Map<string, AcsZctaRaw>();
+    for (const r of recent) recentIdx.set(r.zcta, r);
 
     const CONCURRENCY = 25;
     const processRow = async (row: AcsZctaRaw): Promise<void> => {
-      const prior = baselineIdx.get(row.zcta) ?? null;
-      const merged = mergeIntoScore(row, prior);
+      const prior5y = baselineIdx.get(row.zcta) ?? null;
+      const prior2y = recentIdx.get(row.zcta) ?? null;
+      const merged = mergeIntoScore(row, prior5y, prior2y);
 
       const existing = await getScoreByZip(row.zcta);
       const sources = Array.from(
@@ -97,6 +102,7 @@ export default async function handler(
               data_sources: sources,
               last_full_refresh: now,
               baseline_vintage: ACS_VINTAGE_BASELINE,
+              recent_vintage: ACS_VINTAGE_RECENT,
               current_vintage: ACS_VINTAGE_CURRENT,
             },
           }
@@ -161,10 +167,12 @@ interface Contribution {
 
 function mergeIntoScore(
   current: AcsZctaRaw,
-  baseline: AcsZctaRaw | null
+  baseline: AcsZctaRaw | null,
+  recent: AcsZctaRaw | null
 ): Contribution {
   const v = current.values;
   const b = baseline ? baseline.values : null;
+  const r = recent ? recent.values : null;
   const now = new Date().toISOString();
   const currentSource = `Census ACS 5-year (${ACS_VINTAGE_CURRENT})`;
   const dualSource = `Census ACS 5-year (${ACS_VINTAGE_CURRENT} vs ${ACS_VINTAGE_BASELINE})`;
@@ -197,20 +205,25 @@ function mergeIntoScore(
       : null;
 
   // 5-yr CAGR from vintage delta (2023 vs 2018)
-  const cagr = (curr: number | null, prior: number | null): number | null => {
+  const cagr = (curr: number | null, prior: number | null, years: number): number | null => {
     if (curr == null || prior == null || prior <= 0) return null;
-    return Math.pow(curr / prior, 1 / 5) - 1;
+    return Math.pow(curr / prior, 1 / years) - 1;
   };
   const totalPct = (curr: number | null, prior: number | null): number | null => {
     if (curr == null || prior == null || prior <= 0) return null;
     return curr / prior - 1;
   };
 
-  const popCagr = cagr(v.population, b?.population ?? null);
-  const empCagr = cagr(v.employed, b?.employed ?? null);
-  const incCagr = cagr(v.median_income, b?.median_income ?? null);
-  const rentCagr = cagr(v.median_rent, b?.median_rent ?? null);
-  const valueCagr = cagr(v.median_home_value, b?.median_home_value ?? null);
+  const popCagr5 = cagr(v.population, b?.population ?? null, 5);
+  const empCagr5 = cagr(v.employed, b?.employed ?? null, 5);
+  const incCagr5 = cagr(v.median_income, b?.median_income ?? null, 5);
+  const rentCagr5 = cagr(v.median_rent, b?.median_rent ?? null, 5);
+  const valueCagr5 = cagr(v.median_home_value, b?.median_home_value ?? null, 5);
+  const popCagr2 = cagr(v.population, r?.population ?? null, 2);
+  const empCagr2 = cagr(v.employed, r?.employed ?? null, 2);
+  const incCagr2 = cagr(v.median_income, r?.median_income ?? null, 2);
+  const rentCagr2 = cagr(v.median_rent, r?.median_rent ?? null, 2);
+  const valueCagr2 = cagr(v.median_home_value, r?.median_home_value ?? null, 2);
   const popTotal = totalPct(v.population, b?.population ?? null);
 
   // Delivered units (housing stock delta over 5 years)
@@ -240,16 +253,20 @@ function mergeIntoScore(
       confidence: popConfidence,
       last_refresh: now,
       population: v.population,
-      pop_growth_5y: popCagr,
+      pop_growth_5y: popCagr5,
+      pop_growth_2y: popCagr2,
       pop_growth_5y_total: popTotal,
       employed: v.employed,
       labor_force: v.labor_force,
-      emp_growth_5y: empCagr,
+      emp_growth_5y: empCagr5,
+      emp_growth_2y: empCagr2,
       median_income: v.median_income,
-      income_growth_5y: incCagr,
+      income_growth_5y: incCagr5,
+      income_growth_2y: incCagr2,
       per_capita_income: v.per_capita_income,
       median_rent: v.median_rent,
-      rent_growth_5y: rentCagr,
+      rent_growth_5y: rentCagr5,
+      rent_growth_2y: rentCagr2,
       renter_share: renterShare,
       rent_burden_median: v.rent_burden_median,
       rent_burden_50_plus_share: rentBurden50PlusShare,
@@ -269,7 +286,8 @@ function mergeIntoScore(
       confidence: popConfidence,
       last_refresh: now,
       median_home_value: v.median_home_value,
-      value_growth_5y: valueCagr,
+      value_growth_5y: valueCagr5,
+      value_growth_2y: valueCagr2,
       median_year_built: v.median_year_built,
       price_to_rent: priceToRent,
       owner_share: ownerShare,
@@ -319,6 +337,7 @@ function bootstrapScore(
       data_sources: [partial.demand.source],
       last_full_refresh: now,
       baseline_vintage: ACS_VINTAGE_BASELINE,
+      recent_vintage: ACS_VINTAGE_RECENT,
       current_vintage: ACS_VINTAGE_CURRENT,
     },
   };
