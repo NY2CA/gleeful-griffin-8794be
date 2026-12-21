@@ -130,20 +130,35 @@ export async function fetchDallasPermitsByZip(): Promise<
     );
   }
 
+  // Diagnostic counters for investigating 0-match results
+  let totalRows = rows.length;
+  let droppedNoZip = 0;
+  let droppedNoDescriptor = 0;
+  let droppedExcluded = 0;
+  let droppedNotMultifamily = 0;
+  let matched = 0;
+
   const byZip = new Map<string, CityPermitAggregate>();
   for (const row of rows) {
     const zip = pickZip(row);
-    if (!/^\d{5}$/.test(zip)) continue;
+    if (!/^\d{5}$/.test(zip)) { droppedNoZip += 1; continue; }
 
     const descriptor = (
       (row.permit_type || '') +
       ' ' +
       (row.work_description || '')
     ).toLowerCase();
-    if (!descriptor.trim()) continue;
+    if (!descriptor.trim()) { droppedNoDescriptor += 1; continue; }
 
-    if (EXCLUDE_KEYWORDS.some((k) => descriptor.includes(k))) continue;
-    if (!MULTIFAMILY_KEYWORDS.some((k) => descriptor.includes(k))) continue;
+    if (EXCLUDE_KEYWORDS.some((k) => descriptor.includes(k))) {
+      droppedExcluded += 1;
+      continue;
+    }
+    if (!MULTIFAMILY_KEYWORDS.some((k) => descriptor.includes(k))) {
+      droppedNotMultifamily += 1;
+      continue;
+    }
+    matched += 1;
 
     const units = extractUnitCount(row);
     const existing = byZip.get(zip) ?? {
@@ -161,6 +176,16 @@ export async function fetchDallasPermitsByZip(): Promise<
 
   for (const [, agg] of byZip) {
     if (agg.units === 0) agg.units = null;
+  }
+
+  // Throw a diagnostic info if no ZIPs matched — surfaces to refresh log
+  if (byZip.size === 0) {
+    throw new Error(
+      `Dallas returned 0 ZIPs from ${totalRows} rows. ` +
+      `Dropped: ${droppedNoZip} no-zip, ${droppedNoDescriptor} no-descriptor, ` +
+      `${droppedExcluded} excluded, ${droppedNotMultifamily} not-multifamily. ` +
+      `Matched: ${matched}.`
+    );
   }
 
   return byZip;
