@@ -53,6 +53,11 @@ async function fetchAllCities(): Promise<CityFetchResult[]> {
     });
   } catch (err) {
     console.error('[austin] permit fetch failed', err);
+    // Re-throw so the top-level error handler captures it in the
+    // refresh log rather than silently swallowing.
+    throw new Error(
+      `Austin permit fetch failed: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
 
   // Dallas, Miami, Charlotte, Phoenix adapters add here in follow-up waves
