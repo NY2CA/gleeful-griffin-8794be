@@ -57,14 +57,14 @@ type ScoreShape = {
 
 const METRICS: Array<{ key: string; label: string; higher: boolean; path: (s: ScoreShape) => number | null | undefined }> = [
   { key: 'score',           label: 'Submarket score',           higher: true,  path: s => {
-    const v = (s as { verdict?: Record<string, unknown> })?.verdict || {};
+    const v = (s as unknown as { verdict?: Record<string, unknown> })?.verdict || {};
     return (
       (v.score_long as number | undefined) ??
       (v.long_term as number | undefined) ??
       (v.score as number | undefined) ??
       (v.score_long_term as number | undefined) ??
       (v.long as number | undefined) ??
-      ((s as { score?: number })?.score as number | undefined) ??
+      ((s as unknown as { score?: number })?.score as number | undefined) ??
       null
     );
   } },

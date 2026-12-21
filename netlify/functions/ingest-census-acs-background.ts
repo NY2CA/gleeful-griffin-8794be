@@ -124,14 +124,14 @@ export default async function handler(
         if (!stateToZips.has(stateAbbr)) stateToZips.set(stateAbbr, new Set());
         stateToZips.get(stateAbbr)?.add(out.zip);
       }
-      const _v = (out as { verdict?: Record<string, unknown> }).verdict || {};
+      const _v = (out as unknown as { verdict?: Record<string, unknown> }).verdict || {};
       const scoreVal = (
         (_v.score_long as number | undefined) ??
         (_v.long_term as number | undefined) ??
         (_v.score as number | undefined) ??
         (_v.score_long_term as number | undefined) ??
         (_v.long as number | undefined) ??
-        ((out as { score?: number }).score as number | undefined)
+        ((out as unknown as { score?: number }).score as number | undefined)
       );
       if (typeof scoreVal === 'number' && out.zip) {
         allScored.push({ zip: out.zip, score: scoreVal });
