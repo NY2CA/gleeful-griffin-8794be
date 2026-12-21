@@ -372,58 +372,7 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
           </div>
         </DataCard>
       )}
- > 1 && (
-            <DataCard
-              title={`Ranked vs ${(rankings.peer_count ?? 1) - 1} peer submarkets`}
-              status="live"
-              source={`Peer set: ZIPs in ${rankings.metro_name || 'parent MSA'}`}
-              confidence="high"
-              lastRefresh={new Date().toISOString()}
-              note="Rankings compare this submarket against the other ZIPs in its parent MSA. Percentile = top X% among peers. Not all metros have the same submarket count; a 3rd of 42 is different from a 3rd of 5."
-            >
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-                <thead>
-                  <tr style={{ borderBottom: '1px solid #e6dfd0' }}>
-                    <th style={{ padding: '6px 8px', textAlign: 'left', color: '#4a4a52', fontWeight: 600 }}>Metric</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'right', color: '#4a4a52', fontWeight: 600 }}>Value</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'right', color: '#4a4a52', fontWeight: 600 }}>Rank</th>
-                    <th style={{ padding: '6px 8px', textAlign: 'right', color: '#4a4a52', fontWeight: 600 }}>Percentile</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rankings.rankings.map((r) => (
-                    <tr key={r.metric} style={{ borderBottom: '1px solid #f3ede0' }}>
-                      <td style={{ padding: '6px 8px' }}>{r.label}</td>
-                      <td style={{ padding: '6px 8px', textAlign: 'right', fontFamily: '"Libre Caslon Text", Georgia, serif', color: '#0f1e3d' }}>
-                        {r.value == null ? 'n/a' :
-                         r.metric.includes('growth') || r.metric.includes('vacancy') || r.metric.includes('burden')
-                           ? `${(r.value * 100).toFixed(1)}${r.metric.includes('burden') ? '%' : '%'}`
-                           : r.metric === 'score'
-                             ? Math.round(r.value).toString()
-                             : r.metric === 'absorption'
-                               ? Math.round(r.value).toLocaleString()
-                               : r.value.toFixed(1)}
-                      </td>
-                      <td style={{ padding: '6px 8px', textAlign: 'right', fontFamily: '"Libre Caslon Text", Georgia, serif' }}>
-                        {r.rank == null ? 'n/a' : `#${r.rank} of ${r.total}`}
-                      </td>
-                      <td style={{ padding: '6px 8px', textAlign: 'right' }}>
-                        {r.percentile == null ? 'n/a' : (
-                          <span style={{
-                            fontWeight: 600,
-                            color: r.percentile >= 80 ? '#1d7a4a' : r.percentile >= 50 ? '#b8945a' : '#4a4a52',
-                          }}>
-                            Top {100 - r.percentile}%
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </DataCard>
-          )}
-
+ > 1
           {/* RANKINGS · Wave 17.21 */}
 > 1 && (
             <DataCard
