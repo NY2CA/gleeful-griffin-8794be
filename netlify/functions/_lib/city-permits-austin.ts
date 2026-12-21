@@ -1,10 +1,13 @@
 /**
- * Austin permits adapter (Wave 17.18 rev fix4)
+ * Austin permits adapter (Wave 17.18 rev fix7)
  *
- * Returns BOTH permit count and unit count per ZIP by detecting the
- * unit column dynamically. Fetches select=* so all columns come back,
- * then inspects each row for the first numeric field whose name
- * contains "unit" (case-insensitive) with a positive value.
+ * Broader multifamily filter + class breakdown. Pulls new-construction
+ * residential permits where the class contains ANY multifamily indicator
+ * (multifamily, apartment, condo, duplex, triplex, townhouse, 2-family,
+ * 3-family, 4-family, 5+, R-3/R-4, residential).
+ *
+ * Returns per ZIP: total count, total units detected, and a breakdown
+ * map of permit_class → count so students see exactly what's in the mix.
  */
 
 import { querySocrata } from './socrata-api';
@@ -20,28 +23,56 @@ interface AustinPermitRow {
 export interface CityPermitAggregate {
   permits: number;
   units: number | null;
+  breakdown: Record<string, number>;
 }
 
+/**
+ * Keywords that indicate multifamily or missing-middle inventory.
+ * Permissive on purpose; the breakdown field shows students what
+ * actually matched.
+ */
 const MULTIFAMILY_KEYWORDS = [
   'multifamily',
   'multi-family',
   'multi family',
   'apartment',
   'condo',
+  'duplex',
+  'triplex',
+  'quadplex',
+  'fourplex',
+  'townhouse',
+  'townhome',
+  '2-family',
+  '3-family',
+  '4-family',
+  '5+',
   'r-3',
   'r3',
+  'r-4',
+  'r4',
   'residential building permit',
 ];
 
 /**
- * Pull first numeric value from any column whose name mentions "unit"
- * but excludes "existing" (we want NEW units only).
+ * Explicitly EXCLUDE single-family and non-residential.
  */
+const EXCLUDE_KEYWORDS = [
+  'single family',
+  'single-family',
+  'sfr',
+  'commercial building',
+  'industrial',
+  'warehouse',
+  'office',
+  'retail',
+];
+
 function extractUnitCount(row: AustinPermitRow): number | null {
   for (const [key, val] of Object.entries(row)) {
     const k = key.toLowerCase();
     if (!k.includes('unit')) continue;
-    if (k.includes('existing')) continue; // skip existing-unit counts
+    if (k.includes('existing')) continue;
     if (val == null || val === '') continue;
     const n = parseFloat(String(val));
     if (Number.isFinite(n) && n > 0) return n;
@@ -59,7 +90,6 @@ export async function fetchAustinPermitsByZip(): Promise<
   const rows = await querySocrata<AustinPermitRow>({
     host: 'data.austintexas.gov',
     dataset: '3syk-w9eu',
-    // select=* — pull every column so we can detect the unit field
     where: `issue_date >= '${isoDate}' AND upper(work_class) LIKE '%NEW%'`,
     limit: 10000,
   });
@@ -69,22 +99,35 @@ export async function fetchAustinPermitsByZip(): Promise<
     const zip = (row.original_zip || '').trim();
     if (!/^\d{5}$/.test(zip)) continue;
 
-    const descriptor = (row.permit_class || '').toLowerCase();
+    const permitClass = (row.permit_class || '').toLowerCase().trim();
+    if (!permitClass) continue;
+
+    // Exclude single-family and non-residential outright
+    const isExcluded = EXCLUDE_KEYWORDS.some((k) => permitClass.includes(k));
+    if (isExcluded) continue;
+
+    // Match multifamily indicators (permissive)
     const isMultifamily = MULTIFAMILY_KEYWORDS.some((k) =>
-      descriptor.includes(k)
+      permitClass.includes(k)
     );
     if (!isMultifamily) continue;
 
     const units = extractUnitCount(row);
-    const existing = byZip.get(zip) ?? { permits: 0, units: 0 };
+    const existing = byZip.get(zip) ?? {
+      permits: 0,
+      units: 0,
+      breakdown: {},
+    };
     existing.permits += 1;
     existing.units = (existing.units ?? 0) + (units ?? 0);
+    // Capture the original casing for breakdown
+    const classLabel = (row.permit_class || 'Unknown').trim();
+    existing.breakdown[classLabel] =
+      (existing.breakdown[classLabel] ?? 0) + 1;
     byZip.set(zip, existing);
   }
 
-  // If units ended up all zero (no unit-ish column found), set units to null
-  // so the UI knows we only have permit counts.
-  for (const [zip, agg] of byZip) {
+  for (const [, agg] of byZip) {
     if (agg.units === 0) agg.units = null;
   }
 
@@ -92,4 +135,4 @@ export async function fetchAustinPermitsByZip(): Promise<
 }
 
 export const AUSTIN_SOURCE =
-  'City of Austin Open Data \u00b7 Issued Construction Permits (trailing 12mo, multifamily)';
+  'City of Austin Open Data \u00b7 Issued Construction Permits (trailing 12mo, multifamily & missing-middle)';

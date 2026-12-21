@@ -36,7 +36,7 @@ import { requireSession, isAdminEmail } from './_lib/auth';
  * land in follow-up waves.
  */
 interface CityFetchResult {
-  byZip: Map<string, { permits: number; units: number | null }>;
+  byZip: Map<string, { permits: number; units: number | null; breakdown: Record<string, number> }>;
   source: string;
   cityName: string;
 }
@@ -92,20 +92,26 @@ export default async function handler(
     // Merge all city results into a single ZIP → aggregate map
     const combined = new Map<
       string,
-      { permits: number; units: number | null; source: string }
+      {
+        permits: number;
+        units: number | null;
+        breakdown: Record<string, number>;
+        source: string;
+      }
     >();
     for (const res of results) {
       for (const [zip, agg] of res.byZip) {
         combined.set(zip, {
           permits: agg.permits,
           units: agg.units,
+          breakdown: agg.breakdown,
           source: res.source,
         });
       }
     }
 
     // Write each ZIP's permit data
-    for (const [zip, { permits, units, source }] of combined) {
+    for (const [zip, { permits, units, breakdown, source }] of combined) {
       try {
         const rec = await getScoreByZip(zip);
         if (!rec) {
@@ -121,7 +127,7 @@ export default async function handler(
             // Store units permitted in under_construction slot temporarily
             // until we add a dedicated permits_units_12mo field.
             under_construction: units != null ? Math.round(units) : rec.pipeline.under_construction,
-            source,
+            source: topClassesForSource(source, breakdown),
             confidence: 'high',
             last_refresh: now,
           },
@@ -175,6 +181,19 @@ function json(body: unknown, status = 200): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
+}
+
+function topClassesForSource(
+  source: string,
+  breakdown: Record<string, number>
+): string {
+  const entries = Object.entries(breakdown).sort((a, b) => b[1] - a[1]);
+  if (entries.length === 0) return source;
+  const top = entries
+    .slice(0, 3)
+    .map(([c, n]) => `${c}: ${n}`)
+    .join('; ');
+  return `${source} \u2014 ${top}`;
 }
 
 export const config = {
