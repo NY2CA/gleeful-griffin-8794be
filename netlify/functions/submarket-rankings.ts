@@ -169,3 +169,7 @@ export const handler: Handler = async (event) => {
     body: JSON.stringify(resp),
   };
 };
+
+export const config = {
+  path: '/api/submarket-rankings',
+};
