@@ -129,11 +129,12 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
         else setError(err instanceof Error ? err.message : 'Unable to load submarket');
       })
 
+      .finally(() => { if (!cancelled) setLoading(false); });
+
     fetch(`/api/submarket-rankings?zip=${encodeURIComponent(zip)}`, { credentials: 'include' })
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
       .then((data: RankingsData) => { setRankings(data); })
       .catch(() => { setRankings(null); });
-      .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [zip]);
 
