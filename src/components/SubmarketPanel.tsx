@@ -74,23 +74,6 @@ interface RankingsData {
   }>;
 }
 
-interface RankingsData {
-  zip: string;
-  found: boolean;
-  cbsa?: string;
-  metro_name?: string;
-  peer_count?: number;
-  rankings?: Array<{
-    metric: string;
-    label: string;
-    value: number | null;
-    rank: number | null;
-    total: number;
-    percentile: number | null;
-    higher_is_better: boolean;
-  }>;
-}
-
 interface SubmarketRecord {
   zip: string;
   cbsa: string;
@@ -144,6 +127,17 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
         else setError(err instanceof Error ? err.message : 'Unable to load submarket');
       })
       .finally(() => { if (!cancelled) setLoading(false); });
+
+    api<RankingsData>(
+      `/api/submarket-rankings?zip=${encodeURIComponent(zip)}`
+    )
+      .then((data) => {
+        if (!cancelled) setRankings(data);
+      })
+      .catch(() => {
+        /* non-fatal */
+      });
+
     return () => { cancelled = true; };
   }, [zip]);
 
