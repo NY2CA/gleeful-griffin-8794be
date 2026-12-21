@@ -32,6 +32,7 @@ export interface CityPermitAggregate {
  * actually matched.
  */
 const MULTIFAMILY_KEYWORDS = [
+  // explicit multifamily names
   'multifamily',
   'multi-family',
   'multi family',
@@ -43,15 +44,47 @@ const MULTIFAMILY_KEYWORDS = [
   'fourplex',
   'townhouse',
   'townhome',
+  // "N-family" variants (Austin uses this phrasing)
   '2-family',
   '3-family',
   '4-family',
+  'two family',
+  'two-family',
+  'three family',
+  'three-family',
+  'four family',
+  'four-family',
+  'five family',
+  'five-family',
+  // "N or more" unit phrasing
+  '5 or more',
+  'five or more',
+  '3 or 4',
+  'three or four',
   '5+',
+  // Austin permit codes R-103 through R-107 (multifamily)
+  'r-103',
+  'r103',
+  'r-104',
+  'r104',
+  'r-105',
+  'r105',
+  'r-106',
+  'r106',
+  'r-107',
+  'r107',
+  // Less specific R codes (still residential)
   'r-3',
   'r3',
   'r-4',
   'r4',
+  'r-5',
+  'r5',
+  // generic residential building permit
   'residential building permit',
+  // common multifamily use words
+  'dwelling units',
+  'housing units',
 ];
 
 /**
@@ -61,11 +94,14 @@ const EXCLUDE_KEYWORDS = [
   'single family',
   'single-family',
   'sfr',
-  'commercial building',
   'industrial',
   'warehouse',
-  'office',
+  'office building',  // tightened: 'office' alone could exclude mixed-use
   'retail',
+  // Note: 'commercial building' removed in fix8. Austin files some large
+  // multifamily under Commercial permit_class; we let keyword matching
+  // decide. Pure commercial projects (office/retail/industrial) still
+  // excluded above.
 ];
 
 function extractUnitCount(row: AustinPermitRow): number | null {
