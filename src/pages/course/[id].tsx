@@ -36,8 +36,6 @@ function DifficultyBadge({ level }: { level: NonNullable<QuizItem['difficulty']>
     },
   };
   const s = styles[level];
-  
-
   return (
     <span
       style={{
@@ -177,21 +175,8 @@ export default function CoursePlayerPage() {
   const moduleId = Array.isArray(rawId) ? rawId[0] : rawId;
 
   const { user, loading } = useAuth();
-  const { course, modules, progress, isComplete, markComplete, getNextModule, markTopicOpened, lastTopic } =
+  const { course, modules, progress, isComplete, markComplete, getNextModule } =
     useCourse('multifamily-mastery');
-
-  // Wave 17.25 · auto-scroll to last-opened topic on re-entry
-  useEffect(() => {
-  // ms-last-topic-scroll
-  if (!module?.id) return;
-  if (!lastTopic || lastTopic.moduleId !== module.id) return;
-  const t = lastTopic.topicId;
-  if (!t) return;
-  setTimeout(() => {
-  const el = document.getElementById('topic-' + t);
-  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }, 400);
-  }, [module?.id, lastTopic]);
   const { status: billing, loading: billingLoading } = useBilling({ enabled: Boolean(user) });
   const [tab, setTab] = useState<Tab>('deep');
   // Track which quiz items have had their answer revealed. For open-ended

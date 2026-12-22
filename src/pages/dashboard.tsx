@@ -69,7 +69,7 @@ const SHOW_MOCK_FEEDS = false;
 export default function DashboardPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
-  const { course, modules, progress, isComplete, progressMap, topicProgress, lastTopic } = useCourse('multifamily-mastery');
+  const { course, modules, progress, isComplete, progressMap } = useCourse('multifamily-mastery');
   const { status: billing, openPortal, startCheckout } = useBilling({ enabled: Boolean(user) });
   const [weeklyReads, setWeeklyReads] = useState<WeeklyReadsBlob | null>(null);
 
@@ -217,7 +217,7 @@ export default function DashboardPage() {
                 <ProgressBar current={progress.completed} total={progress.total} />
                 {hasAccess ? (
                   <Link
-                    href={`/course/${resume.id}${(lastTopic && lastTopic.moduleId === resume.id) ? '#topic-' + lastTopic.topicId : ''}`}
+                    href={`/course/${resume.id}`}
                     className="btn-primary"
                     style={{ background: 'var(--gold)', borderColor: 'var(--gold)', color: 'var(--navy)' }}
                   >
@@ -229,22 +229,6 @@ export default function DashboardPage() {
                       ? 'Review program'
                       : 'Resume program'}
                   </Link>
-                {lastTopic && lastTopic.moduleId === resume.id && (
-                  <div
-                    /* ms-resume-topic-hint */
-                    style={{
-                      fontFamily: 'Inter, sans-serif',
-                      fontSize: 10,
-                      letterSpacing: '0.15em',
-                      textTransform: 'uppercase',
-                      color: 'var(--gold-bright)',
-                      fontWeight: 600,
-                      marginTop: 6,
-                    }}
-                  >
-                    Resume at Topic · {lastTopic.topicId}
-                  </div>
-                )}
                 ) : (
                   <Link
                     href="/pricing"
@@ -423,25 +407,6 @@ export default function DashboardPage() {
                         ? 'Locked'
                         : 'Available'}
                     </span>
-                    {m.topics && m.topics.length > 0 && (() => {
-                      const t = topicProgress[m.id] || {};
-                      const done = Object.keys(t).filter(k => t[k]).length;
-                      const total = m.topics.length;
-                      const pct = total ? Math.round((done / total) * 100) : 0;
-                      return (
-                        <div
-                          /* ms-module-topics-bar */
-                          style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}
-                        >
-                          <div style={{ flex: 1, height: 4, background: 'rgba(250,247,242,0.1)', borderRadius: 2, overflow: 'hidden' }}>
-                            <div style={{ height: '100%', width: pct + '%', background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)' }} />
-                          </div>
-                          <span style={{ fontFamily: 'Inter, sans-serif', fontSize: 10, color: 'rgba(250,247,242,0.6)', fontWeight: 600, letterSpacing: '0.1em' }}>
-                            {done}/{total}
-                          </span>
-                        </div>
-                      );
-                    })()}
                   </Link>
                 );
               })}
