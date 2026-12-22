@@ -7,6 +7,7 @@ import Input from '@/components/Input';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/lib/api';
 import BulkDeleteBar from '@/components/BulkDeleteBar';
+import AdminNav from '@/components/AdminNav';
 
 interface AdminUserRow {
   id: string;
@@ -155,6 +156,7 @@ export default function AdminMembersPage() {
 
   return (
     <>
+      <AdminNav />
       <main className="page">
         <div className="container grid gap-8">
           <Card variant="hero">

@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import Card from '@/components/Card';
 import Button from '@/components/Button';
 import Input from '@/components/Input';
+import AdminNav from '@/components/AdminNav';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/lib/api';
 
@@ -171,6 +172,7 @@ export default function AdminDealsPage() {
 
   return (
     <>
+      <AdminNav />
       <main className="page">
         <div className="container grid gap-8">
           {/* ─── Header ─────────────────────────────────────────── */}
