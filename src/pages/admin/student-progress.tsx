@@ -4,7 +4,6 @@ import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/lib/api';
 import Navigation from '@/components/Navigation';
-import AdminNav from '@/components/AdminNav';
 
 interface CourseProgress {
   courseId: string;
@@ -121,8 +120,44 @@ export default function StudentProgressAdmin() {
       <>
         <Head><title>Student Progress · Rescia Mastery</title></Head>
         <Navigation />
-        
-      <AdminNav /><div style={{ textAlign: 'center', padding: 80, fontFamily: 'Inter, sans-serif', color: '#8a8a92' }}>Loading student progress…</div>
+      <div
+        style={{
+          background: '#081634',
+          borderBottom: '1px solid rgba(201, 167, 106, 0.22)',
+          padding: '14px 32px',
+          display: 'flex',
+          alignItems: 'center',
+          gap: 20,
+          flexWrap: 'wrap',
+        }}
+      >
+        <a
+          href="/dashboard#admin-tools"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            fontFamily: 'Inter, sans-serif',
+            fontSize: 10,
+            letterSpacing: '0.2em',
+            textTransform: 'uppercase',
+            color: 'rgba(250,247,242,0.72)',
+            fontWeight: 600,
+            textDecoration: 'none',
+            paddingRight: 20,
+            borderRight: '1px solid rgba(201,167,106,0.2)',
+          }}
+        >
+          <span>&larr;</span> Admin tools
+        </a>
+        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          <a href="/admin/deals" style={{ padding: '8px 14px', borderRadius: 2, textDecoration: 'none', fontFamily: 'Inter, sans-serif', fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 600, background: 'transparent', color: 'rgba(250,247,242,0.72)', border: '1px solid rgba(201,167,106,0.3)' }}>Deals queue</a>
+          <a href="/admin/members" style={{ padding: '8px 14px', borderRadius: 2, textDecoration: 'none', fontFamily: 'Inter, sans-serif', fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 600, background: 'transparent', color: 'rgba(250,247,242,0.72)', border: '1px solid rgba(201,167,106,0.3)' }}>Members</a>
+          <a href="/admin/student-progress" style={{ padding: '8px 14px', borderRadius: 2, textDecoration: 'none', fontFamily: 'Inter, sans-serif', fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 600, background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)', color: '#081634', border: 'none' }}>Student progress</a>
+          <a href="/admin/weekly-reads" style={{ padding: '8px 14px', borderRadius: 2, textDecoration: 'none', fontFamily: 'Inter, sans-serif', fontSize: 10, letterSpacing: '0.18em', textTransform: 'uppercase', fontWeight: 600, background: 'transparent', color: 'rgba(250,247,242,0.72)', border: '1px solid rgba(201,167,106,0.3)' }}>Weekly reads</a>
+        </div>
+      </div>
+<div style={{ textAlign: 'center', padding: 80, fontFamily: 'Inter, sans-serif', color: '#8a8a92' }}>Loading student progress…</div>
       </>
     );
   }
