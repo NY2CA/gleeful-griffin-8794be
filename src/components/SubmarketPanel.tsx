@@ -105,23 +105,21 @@ interface Props {
   metroName?: string | null;
 }
 
-interface SubmarketPanelProps {
-  onClose?: () => void;
-}
-
-export default function SubmarketPanel({  zip, metroName, onClose }: Props) {
+export default function SubmarketPanel({  zip, metroName }: Props) {
   const [record, setRecord] = useState<SubmarketRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [rankings, setRankings] = useState<RankingsData | null>(null);
-  // Wave 17.23.3 · close panel when user clicks MARKET REPORT / RANKINGS / METHOD
+  // Wave 17.23.3c · relay nav-bar close request to the shell via custom event
   useEffect(() => {
-    const handleClose = () => {
-      if (typeof onClose === 'function') onClose();
+    const relay = () => {
+      window.dispatchEvent(new CustomEvent('ms-panel-close-request'));
     };
-    window.addEventListener('ms-close-panel', handleClose);
-    return () => window.removeEventListener('ms-close-panel', handleClose);
-  }, [onClose]);
+    window.addEventListener('ms-close-panel', relay);
+    return () => window.removeEventListener('ms-close-panel', relay);
+  }, []);
+
+
 
 
 
@@ -160,7 +158,7 @@ export default function SubmarketPanel({  zip, metroName, onClose }: Props) {
 
   return (
     <section style={{ maxWidth: 1100, margin: '32px auto 48px', padding: '0 20px', fontFamily: '"Inter", Arial, sans-serif', color: '#1a1a1a' }}>
-      {typeof onClose === 'function' && (
+      {(true as const) && (
         <div
           style={{
             display: 'inline-flex',
@@ -180,7 +178,7 @@ export default function SubmarketPanel({  zip, metroName, onClose }: Props) {
             fontWeight: 600,
             transition: 'all .2s',
           }}
-          onClick={() => onClose && onClose()}
+          onClick={() => window.dispatchEvent(new CustomEvent('ms-panel-close-request'))}
           onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(201,167,106,0.14)')}
           onMouseOut={(e) => (e.currentTarget.style.background = 'rgba(14,34,68,0.06)')}
         >
