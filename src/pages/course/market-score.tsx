@@ -488,7 +488,7 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
             lineHeight: 1.45,
             color: '#e4c687',
             marginTop: 12,
-            marginBottom: 24,
+            
             letterSpacing: '.01em',
             WebkitFontSmoothing: 'antialiased',
             MozOsxFontSmoothing: 'grayscale',
