@@ -467,7 +467,7 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
           style={{
             fontFamily: '"Cormorant Garamond", "Libre Caslon Text", Georgia, serif',
             fontWeight: 500,
-            fontSize: 52,
+            fontSize: 32,
             lineHeight: 1.0,
             color: 'transparent',
             background: 'linear-gradient(135deg, #e4c687 0%, #c9a76a 45%, #a88748 100%)',
@@ -484,7 +484,7 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
             fontFamily: '"Libre Caslon Text", "Cormorant Garamond", Georgia, serif',
             fontWeight: 400,
             fontStyle: 'italic',
-            fontSize: 19,
+            fontSize: 13,
             lineHeight: 1.45,
             color: '#e4c687',
             marginTop: 12,
@@ -560,7 +560,7 @@ function AccessEnded({ onRenew, onDashboard }: { onRenew: () => void; onDashboar
       <Navigation />
       <main style={{ maxWidth: 560, margin: '96px auto', padding: '0 18px', textAlign: 'center', fontFamily: 'Inter, Arial, sans-serif', color: '#1a1a1a' }}>
         <h1 style={{ fontSize: 28, margin: '0 0 8px', fontWeight: 800 }}>Your Mastery access has ended</h1>
-        <p style={{ margin: '0 0 24px', color: '#4a4a52', fontSize: 15, lineHeight: 1.55 }}>
+        <p style={{ margin: '0 0 24px', color: '#4a4a52', fontSize: 13, lineHeight: 1.55 }}>
           The Market Score is a current-student tool. Renew your Mastery access to get back in — or head to your dashboard to see where you left off.
         </p>
         <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap' }}>
