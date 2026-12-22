@@ -335,18 +335,20 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
                   if (pc == null) return '#AAA';
                   if (pc <= 10) return '#1F7A4D';
                   if (pc <= 25) return '#B8863A';
-                  return '#6B6B6B';
+                  if (pc <= 50) return '#6B6B6B';
+                  if (pc <= 75) return '#8A5A3A';
+                  return '#B8623A';
                 };
-                const pctlLabel = (pc: number | null) => pc == null ? '— Not in top 250' : `Top ${pc}%`;
+                const pctlLabel = (pc: number | null) => pc == null ? '— Below top 250' : (pc <= 50 ? `Top ${pc}%` : `Bottom ${100 - pc}%`);
                 const tierCell = (tier: { rank: number | null; total: number; percentile: number | null }, key: string) => (
                   <td key={key} style={{ padding: '8px 10px', textAlign: 'center', borderLeft: '1px solid #E3DBC8', fontVariantNumeric: 'tabular-nums' }}>
                     {tier.rank != null ? (
                       <>
                         <div style={{ fontSize: 13, fontWeight: 600, color: '#1A1A1A' }}>#{tier.rank.toLocaleString()} <span style={{ fontSize: 11, color: '#6B6B6B', fontWeight: 400 }}>of {tier.total.toLocaleString()}</span></div>
-                        <div style={{ fontSize: 10, color: pctlColor(tier.percentile), fontWeight: tier.percentile != null && tier.percentile <= 10 ? 700 : 500, marginTop: 2 }}>{pctlLabel(tier.percentile)}</div>
+                        <div style={{ fontSize: 10, color: pctlColor(tier.percentile), fontWeight: tier.percentile != null && (tier.percentile <= 10 || tier.percentile > 90) ? 700 : 500, marginTop: 2 }}>{pctlLabel(tier.percentile)}</div>
                       </>
                     ) : (
-                      <div style={{ fontSize: 10, color: '#AAA', fontStyle: 'italic' }}>— Not in top 250</div>
+                      <div style={{ fontSize: 10, color: '#AAA', fontStyle: 'italic' }}>— Below top 250</div>
                     )}
                   </td>
                 );
