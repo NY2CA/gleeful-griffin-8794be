@@ -428,3 +428,33 @@ body.live-dashboard-active .form-group label {
   cursor: pointer;
 }
 .gold-button:hover { background: var(--gold-foil); box-shadow: 0 8px 24px -4px rgba(138, 111, 63, 0.55); transform: translateY(-1px); }
+
+/* ---------- Wave 17.23.2 · Market Score hero treatment ---------- */
+.ms-hero-score {
+  font-family: var(--hero);
+  font-weight: 500;
+  font-size: 72px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-feature-settings: 'lnum', 'tnum';
+  color: transparent;
+  background: var(--gold-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  display: inline-block;
+}
+.ms-hero-score .denom {
+  font-size: 24px;
+  font-weight: 400;
+  color: var(--ink-mute);
+  -webkit-text-fill-color: var(--ink-mute);
+  background: none;
+  margin-left: 2px;
+}
+.ms-hero-metro {
+  font-family: var(--hero);
+  font-weight: 500;
+  font-size: 30px;
+  letter-spacing: -0.005em;
+  color: var(--navy);
+}

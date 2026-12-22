@@ -465,26 +465,30 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
       >
         <div
           style={{
-            fontFamily: '"Inter", Arial, sans-serif',
-            fontWeight: 800,
-            fontSize: 28,
-            lineHeight: 1.1,
-            color: '#ffffff',
+            fontFamily: '"Cormorant Garamond", "Libre Caslon Text", Georgia, serif',
+            fontWeight: 500,
+            fontSize: 52,
+            lineHeight: 1.0,
+            color: 'transparent',
+            background: 'linear-gradient(135deg, #e4c687 0%, #c9a76a 45%, #a88748 100%)',
+            WebkitBackgroundClip: 'text',
+            backgroundClip: 'text',
             margin: 0,
-            letterSpacing: '.3px',
+            letterSpacing: '-.01em',
           }}
         >
           Rescia Market Score
         </div>
         <div
           style={{
-            fontFamily: '"Inter", Arial, sans-serif',
+            fontFamily: '"Cormorant Garamond", Georgia, serif',
             fontWeight: 400,
-            fontSize: 14,
+            fontStyle: 'italic',
+            fontSize: 17,
             lineHeight: 1.4,
-            color: '#cdb988',
-            marginTop: 6,
-            letterSpacing: '.2px',
+            color: '#d8b575',
+            marginTop: 10,
+            letterSpacing: '0',
           }}
         >
           Every U.S. metro graded on one 0 to 100 scale, from public data
