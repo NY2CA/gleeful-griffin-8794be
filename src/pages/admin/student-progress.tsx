@@ -1,5 +1,5 @@
 import Head from 'next/head';
-import { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/lib/api';
@@ -57,7 +57,7 @@ function InlineAdminNav() {
     </div>
   );
 }
-function tab(active: boolean): React.CSSProperties {
+function tab(active: boolean) {
   return {
     padding: '8px 14px',
     borderRadius: 2,
