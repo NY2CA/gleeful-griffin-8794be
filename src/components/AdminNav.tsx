@@ -20,13 +20,13 @@ export default function AdminNav() {
       gap: 20,
       flexWrap: 'wrap',
     }}>
-      <Link href="/dashboard" style={{
+      <Link href="/dashboard#admin-tools" style={{
         display: 'inline-flex', alignItems: 'center', gap: 6,
         fontFamily: 'Inter, sans-serif', fontSize: 10, letterSpacing: '0.2em',
         textTransform: 'uppercase', color: 'rgba(250,247,242,0.6)', fontWeight: 600,
         textDecoration: 'none', paddingRight: 20, borderRight: '1px solid rgba(201,167,106,0.2)',
       }}>
-        <span>&larr;</span> Dashboard
+        <span>&larr;</span> Admin tools
       </Link>
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         {TABS.map(t => {

@@ -549,7 +549,7 @@ export default function DashboardPage() {
               wired. When SHOW_MOCK_FEEDS flips to true, memos render in their
               own full-width row above the Toolkit/Admin pair below. */}
           {hasAccess && SHOW_MOCK_FEEDS && (
-            <Card
+            <Card id="admin-tools"
               variant="offer"
               style={{
                 background: '#1f315a',
