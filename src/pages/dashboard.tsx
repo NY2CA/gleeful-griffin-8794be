@@ -430,13 +430,14 @@ export default function DashboardPage() {
               every Tuesday — both Mastery and Self-Study dashboards read
               the same blob. */}
           {hasAccess && weeklyReads && weeklyReads.articles.length > 0 && (
-            <Card
-              variant="offer"
-              style={{
-                background: '#1f315a',
-                border: '1px solid rgba(184, 148, 90, 0.18)',
-                color: 'var(--cream)', padding: '36px 40px'}}
-            >
+            <section style={{
+              background: '#1f315a',
+              border: '1px solid rgba(184, 148, 90, 0.18)',
+              borderRadius: 4,
+              padding: '24px 28px',
+              color: 'var(--cream)',
+              width: '100%',
+            }}>
               <div className="flex flex-col gap-3">
                 <span className="eyebrow" style={{ color: 'var(--gold)' }}>
                   This week&rsquo;s reads · curated Tuesdays
@@ -509,7 +510,7 @@ export default function DashboardPage() {
                   })}
                 </div>
               </div>
-            </Card>
+            </section>
           )}
 
           {/* ─── DEAL MEMOS · solo row when wired (Wave 15.3) ─────── */}
