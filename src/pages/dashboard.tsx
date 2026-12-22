@@ -687,6 +687,13 @@ export default function DashboardPage() {
                       >
                         Weekly reads
                       </Link>
+                      <Link
+                        href="/admin/student-progress"
+                        className="btn-secondary"
+                        style={{ borderColor: 'var(--gold)', color: 'var(--gold-bright)' }}
+                      >
+                        Student progress
+                      </Link>
                     </div>
                   </div>
                 </Card>
