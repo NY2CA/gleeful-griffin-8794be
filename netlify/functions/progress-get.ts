@@ -17,7 +17,16 @@ export default async (req: Request): Promise<Response> => {
 
   try {
     const progress = await getProgress(claims.sub);
-    return json({ progress });
+    // Wave 17.22b · stamp activity on read (opens dashboard = active)
+    try {
+      const stamped = { ...progress } as Record<string, unknown>;
+      stamped._lastActive = new Date().toISOString();
+      const { saveProgress } = await import('./_lib/store');
+      await saveProgress(claims.sub, stamped as unknown as Record<string, Record<string, boolean>>);
+      return json({ progress: stamped });
+    } catch {
+      return json({ progress });
+    }
   } catch (err) {
     console.error('[progress-get] error', err);
     return error('Unable to load progress', 500);

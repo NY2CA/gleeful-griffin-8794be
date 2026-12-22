@@ -43,6 +43,7 @@ export default async (req: Request): Promise<Response> => {
     } else {
       delete next[courseId][moduleId];
     }
+    (next as unknown as { _lastActive: string })._lastActive = new Date().toISOString();
     await saveProgress(claims.sub, next);
     return json({ progress: next });
   } catch (err) {

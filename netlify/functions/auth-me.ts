@@ -17,7 +17,17 @@ export default async (req: Request): Promise<Response> => {
   const record = await getUserById(claims.sub);
   const activeDeals = findAllActiveDeals(record);
 
-  return json({
+      // Wave 17.22b · stamp activity from /api/me hits too
+    try {
+      // ms-last-active-stamp
+      const { getProgress, saveProgress } = await import('./_lib/store');
+      const prog = await getProgress(session.sub || session.userId || '');
+      if (prog && (session.sub || session.userId)) {
+        (prog as unknown as { _lastActive: string })._lastActive = new Date().toISOString();
+        await saveProgress((session.sub || session.userId) as string, prog);
+      }
+    } catch {}
+return json({
     user: {
       id: claims.sub,
       email: claims.email,
