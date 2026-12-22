@@ -172,7 +172,26 @@ export default function StudentProgressAdmin() {
       <InlineAdminNav />
 
       {/* Hero */}
-      <div style={{ background: 'linear-gradient(135deg, #081634 0%, #0e2244 50%, #1f3d78 100%)', padding: '44px 32px 24px', textAlign: 'center', color: '#faf7f2' }}>
+            <div style={{ background: '#081634', padding: '16px 32px', textAlign: 'center' }}>
+        <a href="/dashboard#admin-tools" style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 10,
+          padding: '12px 24px',
+          background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)',
+          color: '#081634',
+          fontFamily: 'Inter, sans-serif',
+          fontSize: 12,
+          letterSpacing: '0.2em',
+          textTransform: 'uppercase',
+          fontWeight: 700,
+          textDecoration: 'none',
+          borderRadius: 2,
+        }}>
+          <span style={{ fontSize: 16 }}>&larr;</span> Back to Admin Tools
+        </a>
+      </div>
+<div style={{ background: 'linear-gradient(135deg, #081634 0%, #0e2244 50%, #1f3d78 100%)', padding: '44px 32px 24px', textAlign: 'center', color: '#faf7f2' }}>
         <div style={{ fontFamily: 'Inter, sans-serif', fontSize: 11, letterSpacing: '0.3em', textTransform: 'uppercase', color: '#d8b575', fontWeight: 600, marginBottom: 14 }}>MASTERY ADMIN · ROSTER</div>
         <h1 style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: 36, fontWeight: 500, margin: 0, letterSpacing: '-0.005em', color: 'transparent', background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text' }}>Student Progress</h1>
         <div style={{ fontFamily: '"Libre Caslon Text", Georgia, serif', fontStyle: 'italic', fontSize: 13, color: '#e4c687', marginTop: 10 }}>Every member, every module — where they are, where they&apos;ve stalled.</div>
