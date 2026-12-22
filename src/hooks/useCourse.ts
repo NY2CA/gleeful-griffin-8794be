@@ -101,6 +101,7 @@ export function useCourse(courseId: string = 'multifamily-mastery') {
     courses: COURSES,
     modules: course?.modules ?? [],
     progress: { completed: completedCount, total, percentage },
+    progressMap: progress,
     isComplete,
     markComplete,
     getModule,

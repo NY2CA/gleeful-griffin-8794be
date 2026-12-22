@@ -69,7 +69,7 @@ const SHOW_MOCK_FEEDS = false;
 export default function DashboardPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
-  const { course, modules, progress, isComplete } = useCourse('multifamily-mastery');
+  const { course, modules, progress, isComplete, progressMap } = useCourse('multifamily-mastery');
   const { status: billing, openPortal, startCheckout } = useBilling({ enabled: Boolean(user) });
   const [weeklyReads, setWeeklyReads] = useState<WeeklyReadsBlob | null>(null);
 
@@ -584,7 +584,7 @@ export default function DashboardPage() {
                   </p>
                   <div style={{ marginTop: 6 }}>
                     {hasAccess ? (
-                      <ToolkitAccess progress={progress.map || {}} />
+                      <ToolkitAccess progress={progressMap || {}} />
                     ) : (
                       <Link
                         href="/pricing"
