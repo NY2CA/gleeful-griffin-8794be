@@ -172,30 +172,33 @@ export default function StudentProgressAdmin() {
       <InlineAdminNav />
 
       {/* Hero */}
-            <div style={{ background: '#081634', padding: '16px 32px', textAlign: 'center' }}>
+            <div style={{ background: 'linear-gradient(135deg, #081634 0%, #0e2244 50%, #1f3d78 100%)', padding: '44px 32px 24px', textAlign: 'center', color: '#faf7f2', position: 'relative' }}>
+        <div style={{ fontFamily: 'Inter, sans-serif', fontSize: 11, letterSpacing: '0.3em', textTransform: 'uppercase', color: '#d8b575', fontWeight: 600, marginBottom: 14 }}>MASTERY ADMIN · ROSTER</div>
+        <h1 style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: 36, fontWeight: 500, margin: 0, letterSpacing: '-0.005em', color: 'transparent', background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text' }}>Student Progress</h1>
+        <div style={{ fontFamily: '"Libre Caslon Text", Georgia, serif', fontStyle: 'italic', fontSize: 13, color: '#e4c687', marginTop: 10 }}>Every member, every module — where they are, where they&apos;ve stalled.</div>
+      
         <a href="/dashboard#admin-tools" style={{
+          position: 'absolute',
+          bottom: 16,
+          right: 24,
           display: 'inline-flex',
           alignItems: 'center',
-          gap: 10,
-          padding: '12px 24px',
+          gap: 8,
+          padding: '10px 18px',
           background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)',
           color: '#081634',
           fontFamily: 'Inter, sans-serif',
-          fontSize: 12,
-          letterSpacing: '0.2em',
+          fontSize: 11,
+          letterSpacing: '0.18em',
           textTransform: 'uppercase',
           fontWeight: 700,
           textDecoration: 'none',
           borderRadius: 2,
+          boxShadow: '0 4px 16px -4px rgba(0,0,0,0.3)',
         }}>
-          <span style={{ fontSize: 16 }}>&larr;</span> Back to Admin Tools
+          <span style={{ fontSize: 14 }}>&larr;</span> Admin Tools
         </a>
-      </div>
-<div style={{ background: 'linear-gradient(135deg, #081634 0%, #0e2244 50%, #1f3d78 100%)', padding: '44px 32px 24px', textAlign: 'center', color: '#faf7f2' }}>
-        <div style={{ fontFamily: 'Inter, sans-serif', fontSize: 11, letterSpacing: '0.3em', textTransform: 'uppercase', color: '#d8b575', fontWeight: 600, marginBottom: 14 }}>MASTERY ADMIN · ROSTER</div>
-        <h1 style={{ fontFamily: '"Cormorant Garamond", Georgia, serif', fontSize: 36, fontWeight: 500, margin: 0, letterSpacing: '-0.005em', color: 'transparent', background: 'linear-gradient(135deg,#e4c687 0%,#c9a76a 45%,#a88748 100%)', WebkitBackgroundClip: 'text', backgroundClip: 'text' }}>Student Progress</h1>
-        <div style={{ fontFamily: '"Libre Caslon Text", Georgia, serif', fontStyle: 'italic', fontSize: 13, color: '#e4c687', marginTop: 10 }}>Every member, every module — where they are, where they&apos;ve stalled.</div>
-      </div>
+</div>
 
       {/* Stat cards */}
       <div style={{ background: '#faf7f2', padding: '32px 32px 0', maxWidth: 1240, margin: '0 auto' }}>
