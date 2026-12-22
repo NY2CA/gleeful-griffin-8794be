@@ -10,7 +10,7 @@ export default function Document() {
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Libre+Caslon+Text:wght@400;700&display=swap"
         />
-        <meta name="theme-color" content="#0f1e3d" />
+        <meta name="theme-color" content="#0e2244" />
       </Head>
       <body>
         <Main />

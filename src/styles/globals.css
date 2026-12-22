@@ -3,20 +3,26 @@
 @tailwind utilities;
 
 /* ==========================================================================
-   MULTIFAMILY MASTERY · DESIGN SYSTEM
-   Extracted from the live landing page. Do not redesign — extend only.
+   MULTIFAMILY MASTERY · DESIGN SYSTEM (Wave 17.23.1 Rescia DNA)
+   Aligned with resciaproperties.com — Cormorant/Caslon/Inter + navy+gold.
+   Do not redesign — extend only.
    ========================================================================== */
 
 :root {
-  /* Navy family */
-  --navy:       #0f1e3d;
-  --navy-deep:  #091330;
-  --navy-soft:  #1a2a4f;
+  /* Navy family — navy-black with blue pushing through */
+  --navy:        #0e2244;
+  --navy-deep:   #081634;
+  --navy-soft:   #1a3058;
+  --navy-blue:   #1f3d78;      /* the blue peeking through the hero gradient */
+  --navy-gradient: linear-gradient(135deg, #081634 0%, #0e2244 50%, #1f3d78 100%);
 
-  /* Gold family */
-  --gold:        #b8945a;
-  --gold-bright: #d4b176;
-  --gold-deep:   #8a6f3f;
+  /* Gold family — warm foil-stamp, not flat */
+  --gold:         #c9a76a;
+  --gold-bright:  #e4c687;
+  --gold-deep:    #8a6f3f;
+  --gold-warm:    #d8b575;
+  --gold-gradient: linear-gradient(135deg, #e4c687 0%, #c9a76a 45%, #a88748 100%);
+  --gold-foil:     linear-gradient(180deg, #e8ca8a 0%, #c9a76a 40%, #8a6f3f 100%);
 
   /* Cream / page surfaces */
   --cream:      #faf7f2;
@@ -29,22 +35,16 @@
 
   /* Lines / borders */
   --line:      #e6dfd2;
-  --line-dark: rgba(184, 148, 90, 0.25);
+  --line-dark: rgba(201, 167, 106, 0.28);
 
   /* Shadows */
-  --shadow-card: 0 30px 60px -20px rgba(15, 30, 61, 0.30);
-  --shadow-soft: 0 20px 40px -16px rgba(15, 30, 61, 0.12);
-  --shadow-lift: 0 20px 40px -16px rgba(15, 30, 61, 0.35);
+  --shadow-card: 0 30px 60px -20px rgba(14, 34, 68, 0.30);
+  --shadow-soft: 0 20px 40px -16px rgba(14, 34, 68, 0.12);
+  --shadow-lift: 0 20px 40px -16px rgba(14, 34, 68, 0.35);
 
-  /* Typography · Wave 17.10 · Brand trinity
-     --display: Cormorant invites (hero titles, grand welcomes)
-     --serif:   Libre Caslon Text documents (section headings, module
-                titles, and numbers — numbers in Caslon read as accounting,
-                numbers in a geometric sans read as advertising)
-     --sans:    Inter operates (UI chrome, buttons, tracked caps labels)
-     --mono:    JetBrains Mono for code  */
-  --display: 'Cormorant Garamond', 'Libre Caslon Text', Georgia, serif;
-  --serif:   'Libre Caslon Text', 'Cormorant Garamond', Georgia, serif;
+  /* Typography — three-face hierarchy */
+  --hero:    'Cormorant Garamond', 'Libre Caslon Text', Georgia, serif;
+  --display: 'Libre Caslon Text', 'Cormorant Garamond', Georgia, serif;
   --sans:    'Inter', system-ui, -apple-system, sans-serif;
   --mono:    'JetBrains Mono', ui-monospace, monospace;
 
@@ -403,3 +403,28 @@ body.live-dashboard-active .form-group label {
   min-height: calc(100vh - 120px);
 }
 .divider { height: 1px; background: var(--line); width: 100%; }
+
+
+/* ---------- Wave 17.23.1 · DNA utilities ---------- */
+.gold-fill { background: var(--gold-gradient); color: var(--navy-deep); }
+.gold-foil-fill { background: var(--gold-foil); color: var(--navy-deep); }
+.navy-fill { background: var(--navy-gradient); color: var(--cream); }
+.wordmark { font-family: var(--display); font-weight: 400; letter-spacing: 0.4em; text-transform: uppercase; color: var(--gold); }
+.eyebrow-label { font-family: var(--sans); font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--gold-deep); font-weight: 600; }
+.gold-button {
+  display: inline-block;
+  background: var(--gold-gradient);
+  color: var(--navy-deep);
+  font-family: var(--sans);
+  font-weight: 600;
+  padding: 14px 32px;
+  border-radius: 2px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 13px;
+  transition: all 0.25s var(--ease);
+  box-shadow: 0 4px 16px -4px rgba(138, 111, 63, 0.4);
+  border: none;
+  cursor: pointer;
+}
+.gold-button:hover { background: var(--gold-foil); box-shadow: 0 8px 24px -4px rgba(138, 111, 63, 0.55); transform: translateY(-1px); }
