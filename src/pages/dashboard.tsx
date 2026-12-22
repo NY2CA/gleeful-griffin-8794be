@@ -168,7 +168,7 @@ export default function DashboardPage() {
                 <h3 className="font-display" style={{ fontSize: 24, color: 'var(--cream)', margin: 0, fontWeight: 500 }}>
                   Welcome — your membership is under review.
                 </h3>
-                <p style={{ color: 'rgba(250, 247, 242, 0.78)', maxWidth: 560, margin: 0 }}>
+                <p style={{ color: 'rgba(250, 247, 242, 0.78)', maxWidth: 820, margin: 0 }}>
                   Rescia Properties will reach out to confirm enrollment and activate your access.
                   If you haven&rsquo;t heard from us within one business day, email{' '}
                   <a
@@ -203,7 +203,7 @@ export default function DashboardPage() {
                     '.'
                   )}
                 </h3>
-                <p style={{ color: 'rgba(250, 247, 242, 0.72)', maxWidth: 560, lineHeight: 1.55 }}>
+                <p style={{ color: 'rgba(250, 247, 242, 0.72)', maxWidth: 820, lineHeight: 1.55 }}>
                   {!hasAccess
                     ? 'Preview the curriculum below. Unlock the program to start Module 1.'
                     : progress.percentage === 100
@@ -369,7 +369,7 @@ export default function DashboardPage() {
               showLabel
               className="mb-8"
             />
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {weeklyModules.map((m, i) => {
                 const done = isComplete(m.id);
                 const status: 'complete' | 'in-progress' | 'available' | 'locked' = !hasAccess
@@ -584,13 +584,7 @@ export default function DashboardPage() {
                   </p>
                   <div style={{ marginTop: 6 }}>
                     {hasAccess ? (
-                      <Link
-                        href="/templates"
-                        className="btn-secondary"
-                        style={{ borderColor: 'var(--gold)', color: 'var(--gold-bright)' }}
-                      >
-                        Open toolkit
-                      </Link>
+                      <ToolkitAccess progress={progress.map || {}} />
                     ) : (
                       <Link
                         href="/pricing"
