@@ -481,14 +481,17 @@ function PortalHeader({ active, onTab }: { active: TabKey; onTab: (k: TabKey) =>
         </div>
         <div
           style={{
-            fontFamily: '"Cormorant Garamond", Georgia, serif',
+            fontFamily: '"Libre Caslon Text", "Cormorant Garamond", Georgia, serif',
             fontWeight: 400,
             fontStyle: 'italic',
-            fontSize: 17,
-            lineHeight: 1.4,
-            color: '#d8b575',
-            marginTop: 10,
-            letterSpacing: '0',
+            fontSize: 19,
+            lineHeight: 1.45,
+            color: '#e4c687',
+            marginTop: 12,
+            letterSpacing: '.01em',
+            WebkitFontSmoothing: 'antialiased',
+            MozOsxFontSmoothing: 'grayscale',
+            textRendering: 'optimizeLegibility',
           }}
         >
           Every U.S. metro graded on one 0 to 100 scale, from public data
