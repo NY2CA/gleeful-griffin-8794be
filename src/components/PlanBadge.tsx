@@ -1,6 +1,6 @@
-import type { BillingSnapshot } from '@/hooks/useBilling';
+import type { BillingStatus } from '@/hooks/useBilling';
 
-export default function PlanBadge({ billing }: { billing: BillingSnapshot | null }) {
+export default function PlanBadge({ billing }: { billing: BillingStatus | null }) {
   if (!billing) return null;
   let label = 'Active';
   let renewLine = '';
