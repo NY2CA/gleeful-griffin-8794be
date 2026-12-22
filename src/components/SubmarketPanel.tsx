@@ -105,7 +105,11 @@ interface Props {
   metroName?: string | null;
 }
 
-export default function SubmarketPanel({ zip, metroName }: Props) {
+interface SubmarketPanelProps {
+  onClose?: () => void;
+}
+
+export default function SubmarketPanel({  zip, metroName, onClose }: Props) {
   const [record, setRecord] = useState<SubmarketRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
