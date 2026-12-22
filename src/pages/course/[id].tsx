@@ -36,6 +36,20 @@ function DifficultyBadge({ level }: { level: NonNullable<QuizItem['difficulty']>
     },
   };
   const s = styles[level];
+  // Wave 17.25 · auto-scroll to last-opened topic on re-entry
+  useEffect(() => {
+    // ms-last-topic-scroll
+    if (!module?.id) return;
+    if (!lastTopic || lastTopic.moduleId !== module.id) return;
+    const t = lastTopic.topicId;
+    if (!t) return;
+    setTimeout(() => {
+      const el = document.getElementById('topic-' + t);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 400);
+  }, [module?.id, lastTopic]);
+
+
   return (
     <span
       style={{

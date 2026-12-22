@@ -102,6 +102,18 @@ export function useCourse(courseId: string = 'multifamily-mastery') {
     modules: course?.modules ?? [],
     progress: { completed: completedCount, total, percentage },
     progressMap: progress,
+    topicProgress: ((progress as unknown as { _topicProgress?: Record<string, Record<string, string>> })._topicProgress) || {},
+    lastTopic: ((progress as unknown as { _lastTopic?: { moduleId: string; topicId: string } })._lastTopic) || null,
+    markTopicOpened: async (moduleId: string, topicId: string) => {
+      try {
+        await fetch('/api/topic/mark', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ moduleId, topicId, status: 'opened' }),
+        });
+      } catch {}
+    },
     isComplete,
     markComplete,
     getModule,
