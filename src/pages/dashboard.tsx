@@ -435,8 +435,7 @@ export default function DashboardPage() {
               style={{
                 background: '#1f315a',
                 border: '1px solid rgba(184, 148, 90, 0.18)',
-                color: 'var(--cream)',
-              }}
+                color: 'var(--cream)', padding: '36px 40px'}}
             >
               <div className="flex flex-col gap-3">
                 <span className="eyebrow" style={{ color: 'var(--gold)' }}>
