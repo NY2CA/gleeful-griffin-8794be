@@ -7,6 +7,9 @@ import ProgressBar from '@/components/ProgressBar';
 import UpsellModal from '@/components/UpsellModal';
 import { useAuth } from '@/hooks/useAuth';
 import MarketScoreBar from '@/components/MarketScoreBar';
+import PlanBadge from '@/components/PlanBadge';
+import ToolkitAccess from '@/components/ToolkitAccess';
+import { isToolkitUnlocked, toolkitStatus } from '@/lib/toolkit-gate';
 import { useCourse } from '@/hooks/useCourse';
 import { useBilling } from '@/hooks/useBilling';
 import {
@@ -183,6 +186,7 @@ export default function DashboardPage() {
           <Card variant="hero" style={{ background: 'linear-gradient(135deg, var(--navy-soft) 0%, var(--navy) 100%)' }}>
             <div className="flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
               <div className="flex flex-col gap-2">
+                <PlanBadge billing={billing} />
                 <span className="eyebrow" style={{ color: 'var(--gold-bright)' }}>Member dashboard</span>
                 <h3
                   className="font-display font-medium"
@@ -237,49 +241,6 @@ export default function DashboardPage() {
               </div>
             </div>
           </Card>
-
-          {/* ─── BILLING STRIP — only when access is active ────── */}
-          {billing && hasAccess && (
-            <Card
-              variant="offer"
-              style={{
-                background: '#1f315a',
-                border: '1px solid rgba(184, 148, 90, 0.18)',
-                color: 'var(--cream)',
-              }}
-            >
-              <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-                <div className="flex flex-col gap-1">
-                  <span className="eyebrow" style={{ color: 'var(--gold)' }}>Your plan</span>
-                  <p className="font-display" style={{ fontSize: 19, color: 'var(--cream)', margin: 0, fontWeight: 500 }}>
-                    {billing.lifetime
-                      ? 'Lifetime · paid in full'
-                      : billing.plan
-                      ? `${billing.plan[0].toUpperCase()}${billing.plan.slice(1)}`
-                      : 'Active'}
-                  </p>
-                  {billing.currentPeriodEnd && !billing.lifetime && (
-                    <p style={{ fontSize: 13, color: 'rgba(250, 247, 242, 0.62)', margin: 0 }}>
-                      {billing.cancelAtPeriodEnd ? 'Ends on' : 'Renews on'}{' '}
-                      {new Date(billing.currentPeriodEnd).toLocaleDateString()}
-                    </p>
-                  )}
-                </div>
-                {!billing.lifetime && billing.hasBillingAccount && (
-                  <Button
-                    variant="secondary"
-                    style={{ borderColor: 'var(--gold)', color: 'var(--gold-bright)' }}
-                    onClick={() =>
-                      openPortal().catch((err: Error) => alert(err.message || 'Unable to open portal'))
-                    }
-                  >
-                    Manage billing
-                  </Button>
-                )}
-              </div>
-            </Card>
-          )}
-
           {/* ─── COACHING · evergreen Calendly CTA (Wave 15.4) ───── */}
           {/* Replaces the legacy "Next coaching call" centerpiece that was
               rendering mockCoachingCall.whenHuman ("Tuesday, May 5") and a
@@ -484,17 +445,17 @@ export default function DashboardPage() {
                 <h3 className="font-display" style={{ fontSize: 20, color: 'var(--cream)', margin: 0, fontWeight: 500 }}>
                   What we&rsquo;re reading this week.
                 </h3>
-                <p style={{ color: 'rgba(250, 247, 242, 0.62)', fontSize: 13.5, margin: '4px 0 8px', maxWidth: 560 }}>
+                <p style={{ color: 'rgba(250, 247, 242, 0.62)', fontSize: 13.5, margin: '4px 0 12px', maxWidth: 820 }}>
                   Multifamily articles curated by Diva and Lou — institutional research,
                   debt market reads, and operator signal. Published every Tuesday.
                 </p>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4" style={{ marginTop: 6 }}>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5" style={{ marginTop: 6 }}>
                   {weeklyReads.articles.map((r, i) => {
                     const cardStyle: React.CSSProperties = {
                       background: 'var(--navy)',
                       border: '1px solid rgba(184, 148, 90, 0.18)',
                       borderRadius: 4,
-                      padding: '14px 16px',
+                      padding: '22px 24px',
                       display: 'block',
                       textDecoration: 'none',
                       transition: 'border-color 160ms ease, background 160ms ease',

@@ -4,6 +4,7 @@ import { useRouter } from 'next/router';
 import { useAuth } from '@/hooks/useAuth';
 import { api, ApiError } from '@/lib/api';
 import Navigation from '@/components/Navigation';
+import AdminNav from '@/components/AdminNav';
 
 interface CourseProgress {
   courseId: string;
@@ -120,7 +121,8 @@ export default function StudentProgressAdmin() {
       <>
         <Head><title>Student Progress · Rescia Mastery</title></Head>
         <Navigation />
-        <div style={{ textAlign: 'center', padding: 80, fontFamily: 'Inter, sans-serif', color: '#8a8a92' }}>Loading student progress…</div>
+        
+      <AdminNav /><div style={{ textAlign: 'center', padding: 80, fontFamily: 'Inter, sans-serif', color: '#8a8a92' }}>Loading student progress…</div>
       </>
     );
   }

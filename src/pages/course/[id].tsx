@@ -345,6 +345,23 @@ export default function CoursePlayerPage() {
                       next.delete(i);
                       return next;
                     });
+
+  // Wave 17.24b · stamp quiz-attempt when the first answer is revealed
+  useEffect(() => {
+    if (revealedAnswers.size === 0) return;
+    const moduleId = module?.id;
+    if (!moduleId) return;
+    try {
+      fetch('/api/quiz/mark', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ moduleId }),
+      }).catch(() => {});
+    } catch {}
+  }, [revealedAnswers, module?.id]);
+
+
                     setSelectedChoices((prev) => {
                       const next = new Map(prev);
                       next.delete(i);
