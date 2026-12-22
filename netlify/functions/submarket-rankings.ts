@@ -188,13 +188,13 @@ export default async function handler(
             percentile: st.rank != null ? pctl(st.rank, Math.min(250, st.total + 1)) : null,
           }
         : { rank: null, total: 250, percentile: null },
-      national: inTop250
-        ? {
+      national: (key === 'score' && !inTop250)
+        ? { rank: null, total: 250, percentile: null }
+        : {
             rank: nat.rank,
             total: Math.min(250, nat.total + 1),
             percentile: nat.rank != null ? pctl(nat.rank, Math.min(250, nat.total + 1)) : null,
-          }
-        : { rank: null, total: 250, percentile: null },
+          },
     };
   });
 
