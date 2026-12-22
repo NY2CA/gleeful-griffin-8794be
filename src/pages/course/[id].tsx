@@ -177,7 +177,7 @@ export default function CoursePlayerPage() {
   const moduleId = Array.isArray(rawId) ? rawId[0] : rawId;
 
   const { user, loading } = useAuth();
-  const { course, modules, progress, isComplete, markComplete, getNextModule } =
+  const { course, modules, progress, isComplete, markComplete, getNextModule, markTopicOpened, lastTopic } =
     useCourse('multifamily-mastery');
 
   // Wave 17.25 · auto-scroll to last-opened topic on re-entry
