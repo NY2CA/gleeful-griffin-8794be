@@ -110,6 +110,16 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [rankings, setRankings] = useState<RankingsData | null>(null);
+  // Wave 17.23.3 · close panel when user clicks MARKET REPORT / RANKINGS / METHOD
+  useEffect(() => {
+    const handleClose = () => {
+      if (typeof onClose === 'function') onClose();
+    };
+    window.addEventListener('ms-close-panel', handleClose);
+    return () => window.removeEventListener('ms-close-panel', handleClose);
+  }, [onClose]);
+
+
 
   useEffect(() => {
     if (!zip) { setRecord(null); setError(null); return; }
@@ -146,6 +156,34 @@ export default function SubmarketPanel({ zip, metroName }: Props) {
 
   return (
     <section style={{ maxWidth: 1100, margin: '32px auto 48px', padding: '0 20px', fontFamily: '"Inter", Arial, sans-serif', color: '#1a1a1a' }}>
+      {typeof onClose === 'function' && (
+        <div
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            marginBottom: 14,
+            padding: '6px 12px 6px 8px',
+            background: 'rgba(14,34,68,0.06)',
+            border: '1px solid rgba(201,167,106,0.25)',
+            borderRadius: 2,
+            cursor: 'pointer',
+            color: '#0e2244',
+            fontFamily: 'Inter, system-ui, sans-serif',
+            fontSize: 11,
+            letterSpacing: '.18em',
+            textTransform: 'uppercase',
+            fontWeight: 600,
+            transition: 'all .2s',
+          }}
+          onClick={() => onClose && onClose()}
+          onMouseOver={(e) => (e.currentTarget.style.background = 'rgba(201,167,106,0.14)')}
+          onMouseOut={(e) => (e.currentTarget.style.background = 'rgba(14,34,68,0.06)')}
+        >
+          <span style={{ fontSize: 13 }}>←</span> Back to Market Report
+        </div>
+      )}
+
       <div style={{ background: '#0f1e3d', color: '#f3ede0', borderRadius: 4, padding: '20px 24px', borderLeft: '5px solid #b8945a', marginBottom: 20 }}>
         <div style={ribbon}>Submarket drill-down</div>
         <h2 style={heading}>{submarketName}</h2>
