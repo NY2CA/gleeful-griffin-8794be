@@ -175,8 +175,23 @@ export default function CoursePlayerPage() {
   const moduleId = Array.isArray(rawId) ? rawId[0] : rawId;
 
   const { user, loading } = useAuth();
-  const { course, modules, progress, isComplete, markComplete, getNextModule } =
+  const { course, modules, progress, isComplete, markComplete, getNextModule, markTopicOpened, lastTopic } =
     useCourse('multifamily-mastery');
+
+  // Wave 17.27 · auto-scroll to the topic named in the URL hash on mount
+  useEffect(() => {
+    // ms-hash-scroll
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash || '';
+    const m = hash.match(/^#topic-(.+)$/);
+    if (!m) return;
+    const topicId = m[1];
+    setTimeout(() => {
+      const el = document.getElementById(topicId);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 500);
+  }, []);
+
   const { status: billing, loading: billingLoading } = useBilling({ enabled: Boolean(user) });
   const [tab, setTab] = useState<Tab>('deep');
   // Track which quiz items have had their answer revealed. For open-ended
@@ -298,6 +313,7 @@ export default function CoursePlayerPage() {
                   topics={mod.topics}
                   moduleTitle={mod.title}
                   enableAsk={Boolean(billing?.hasAccess)}
+                  onTopicOpen={(topicId: string) => { if (module?.id) markTopicOpened(module.id, topicId); }}
                 />
               ) : (
                 <div className="bg-white border border-line rounded-xs p-8">
