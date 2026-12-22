@@ -332,7 +332,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Th({ children, align = 'left' }: { children: React.ReactNode; align?: 'left' | 'right' }) {
+function Th({ children, align = 'left' }: { children?: React.ReactNode; align?: 'left' | 'right' }) {
   return (
     <th style={{
       padding: '12px 14px', textAlign: align, fontFamily: 'Inter, sans-serif',
