@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { Topic } from '@/data/courses';
 import AskAboutTopic from './AskAboutTopic';
 
@@ -15,13 +15,22 @@ export default function TopicAccordion({
   topics,
   moduleTitle,
   enableAsk = true,
+  onTopicOpen,
 }: {
   topics: Topic[];
   moduleTitle?: string;
   /** When false, the AI box is hidden (e.g. preview mode for non-members). */
   enableAsk?: boolean;
+  /** Wave 17.27 · fired when a topic is opened (for progress tracking). */
+  onTopicOpen?: (topicId: string) => void;
 }) {
   const [open, setOpen] = useState<string | null>(topics[0]?.id ?? null);
+
+  // Wave 17.27 · fire onTopicOpen for the initial open topic once
+  useEffect(() => {
+    if (open && onTopicOpen) onTopicOpen(open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!topics?.length) return null;
 
@@ -41,7 +50,7 @@ export default function TopicAccordion({
           >
             <button
               type="button"
-              onClick={() => setOpen(isOpen ? null : t.id)}
+              onClick={() => { const next = isOpen ? null : t.id; setOpen(next); if (!isOpen && onTopicOpen) onTopicOpen(t.id); }}
               className="w-full text-left p-6 flex items-start gap-4 hover:bg-cream-warm transition-colors"
               aria-expanded={isOpen}
             >
